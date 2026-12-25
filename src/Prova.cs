@@ -27,7 +27,7 @@ namespace OkCapoApp
                 if (a[0] == "--prova-scansione") { Scan(a[1]); return 0; }
                 if (a[0] == "--prova-foto" && a.Length > 2 && Backstage.Needed(a[2])) return Backstage.Run(a);
                 if (a[0] == "--prova-foto") { new Photos().Take(a[1], a.Length > 2 ? a[2] : ""); return 0; }
-                if (a[0] == "--prova-modifiche") return Changes(a[1]); if (a[0] == "--prova-installa" || a[0] == "--prova-rinnovo" || a[0] == "--prova-dopo") return RenewTrial.Live(a);
+                if (a[0] == "--prova-modifiche") return Changes(a[1]); if (a[0] == "--prova-installa" || a[0] == "--prova-rinnovo" || a[0] == "--prova-rinnovo-zitta" || a[0] == "--prova-dopo") return RenewTrial.Live(a);
                 if (a[0] == "--prova-apri")
                 {
                     // Lo stesso percorso del doppio clic, ma lontano dallo schermo e per pochi secondi.

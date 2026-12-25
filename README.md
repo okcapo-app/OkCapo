@@ -32,7 +32,7 @@
 
 - Non spegne antivirus, firewall, aggiornamenti o altre protezioni, e non consiglia di farlo.
 - Non "pulisce il registro", non "libera la RAM" e non promette miracoli. Se il PC è già a posto, lo dice.
-- Non installa altri programmi, non mostra pubblicità e non si aggiorna mai di nascosto: ti avvisa quando esce una versione nuova, e parte solo se premi "Aggiorna".
+- Non installa altri programmi, non mostra pubblicità e non si aggiorna mai di nascosto: lo fa da sola solo se le hai detto di sì, e alla prima apertura te lo dice. Altrimenti ti avvisa e parte solo se premi "Aggiorna".
 - Non entra nei giochi e non tocca antitrucchi, antivirus e i servizi di Windows che i server di gioco possono controllare.
 - Non cerca punti deboli da sfruttare. Sulla sicurezza legge solo lo stato che Windows stesso dichiara, per esempio se l'antivirus è acceso.
 
@@ -44,7 +44,9 @@ La prima volta ogni modifica parte solo dopo la tua conferma. Se nella lista las
 
 Si apre `OkCapo.exe`. Prima del primo controllo c'è una spunta, già messa, "Installa OkCapo e accendila col PC": se la lasci, OkCapo si copia in una cartella fissa, si mette nel menu Start e sul desktop e si accende col PC, con una piccola icona vicino all'orologio e senza finestre. Se la togli non installa niente. Si cambia quando vuoi da Impostazioni.
 
-Per aggiornarlo, dalla 4.6 in poi, basta un clic: quando OkCapo ti avvisa che c'è una versione nuova, premi "Aggiorna". La scarica da qui, controlla la firma e l'impronta, si mette al posto della vecchia e si riapre. Il foglietto firmato è [`aggiornamento.txt`](aggiornamento.txt), il controllo è in [`src/Renew.cs`](src/Renew.cs). La chiave che firma non è su GitHub: anche se qualcuno entrasse in questa pagina, OkCapo non installerebbe con un clic una versione non firmata. In questo passaggio Windows non mostra l'avviso blu, perché il file non arriva dal browser.
+Dalla 4.9 può aggiornarsi da sola: te lo chiede una volta, si cambia in Impostazioni, e lo fa solo a finestra chiusa, senza giochi aperti e quando nessuno sta usando il PC. Aspetta almeno sei ore da quando vede la versione nuova. Se la nuova non parte, rimette quella di prima.
+
+Per aggiornarlo a mano, dalla 4.6 in poi, basta un clic: quando OkCapo ti avvisa che c'è una versione nuova, premi "Aggiorna". La scarica da qui, controlla la firma e l'impronta, si mette al posto della vecchia e si riapre. Il foglietto firmato è [`aggiornamento.txt`](aggiornamento.txt), il controllo è in [`src/Renew.cs`](src/Renew.cs). La chiave che firma non è su GitHub: anche se qualcuno entrasse in questa pagina, OkCapo non installerebbe con un clic una versione non firmata. In questo passaggio Windows non mostra l'avviso blu, perché il file non arriva dal browser.
 
 Se hai una versione più vecchia, o non hai installato OkCapo, scarica quella nuova, chiudi la finestra di OkCapo e aprila: chiede lei se mettersi al posto di quella vecchia.
 
@@ -92,7 +94,7 @@ OkCapo is a free, open source PC check-up tool for Windows 10 and 11, with an It
 - While you play, it quiets background programs and restores them afterwards. It reads game settings and explains what to change; it only writes the files of FiveM and Minecraft, on request, and that can be undone. It never enters game processes and never touches anti-cheats.
 - After a match it explains what went wrong, as far as it can be known: game crashes (from the Windows event log and FiveM's own crash files, read only after the fact), sudden power-offs and, only if you turn it on, network drops.
 - Starts with Windows (tray icon only) unless the user clears the box shown during setup.
-- Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and never updates itself on its own: it tells you when a new version is out and installs it only when you press "Aggiorna", after checking its signature.
+- Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and never updates itself behind your back: it does so by itself only if you agreed (asked once, can be turned off in Settings), with its window closed and no game running, after checking the signature. Otherwise it tells you when a new version is out and installs it only when you press "Aggiorna".
 - Reads only the security status that Windows itself reports (for example, whether the antivirus is on). It does not scan for or exploit vulnerabilities.
 - Uninstall from the app's Settings page or from Windows "Installed apps".
 - Sends no personal data. Once a day it asks this GitHub page for the latest version number (a check box shown during setup, can be turned off). If the "Foto dei giochi" box is left on, it asks the official stores (Steam, Epic, Microsoft, GOG) for game covers it does not find on the PC; the store sees which game was requested and the IP address, nothing else. An anonymous usage count is opt-in: see [PRIVACY.md](PRIVACY.md).

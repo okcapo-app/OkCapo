@@ -88,12 +88,18 @@ NEI GIOCHI
 - Quanto si guadagna dipende dal PC: tanto se qualcosa lo frenava, quasi niente se era già a posto.
 
 
+SE TI SERVE AIUTO
+Dopo il controllo premi "Rapporto": OkCapo lo copia e lo mette sul desktop. Apri la chat di chi ti aiuta e
+premi Ctrl+V. Non ci sono il tuo nome, le tue cartelle o indirizzi, e lo mandi sempre tu.
+
+
 SE HAI GIÀ UNA VERSIONE VECCHIA
 Chiudi la finestra di OkCapo e apri quella nuova: ti chiede lei se mettersi al posto della vecchia. Se non
 lo chiede, vai in Impostazioni e premi "Aggiorna". Profilo, modifiche e partite restano.
 Dalla 4.6 basta un clic: quando esce una versione nuova OkCapo ti avvisa e, se premi "Aggiorna", la
-scarica da GitHub, controlla che sia firmata da chi fa OkCapo e si mette al posto della vecchia. Non lo fa
-mai da sola e mai mentre giochi. In questo passaggio Windows non mostra l'avviso blu, perché il file non
+scarica da GitHub, controlla che sia firmata da chi fa OkCapo e si mette al posto della vecchia.
+Dalla 4.9 può farlo anche da sola, se le dici di sì: a finestra chiusa e mai mentre giochi. Se la nuova non
+parte, rimette quella di prima. In questo passaggio Windows non mostra l'avviso blu, perché il file non
 arriva dal browser: a dirti che è quello giusto è la firma. Per l'avviso guarda la sua pagina una volta al
 giorno. Se non vuoi, togli la spunta all'inizio o spegnilo in Impostazioni.
 

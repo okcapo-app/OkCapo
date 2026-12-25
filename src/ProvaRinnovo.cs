@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Controls;
 
 namespace OkCapoApp
 {
@@ -61,6 +62,28 @@ namespace OkCapoApp
             }
         }
 
+        // Da sola: quando si, quando no, e quando smette.
+        internal static void Alone(Action<string, bool> check)
+        {
+            var exe = File.ReadAllBytes(typeof(RenewTrial).Assembly.Location); var nine = new Version(9, 9); var free = Renew.Free; string wish = Latest.Wish, self = Latest.Alone;
+            using (var k = NewKey())
+            {
+                int asked = 0; bool calm = true; string page = null; Renew.Key = PublicOf(k); Renew.Pretend = true; Guard.Pretend = true; Renew.Free = () => true; Renew.Get = (u, n) => { asked++; if (page == "giu") throw new WebException("giu"); return page == null ? null : B(page); };
+                Action<double> seen = h => { Store.SetPref("versione-nuova", "9.9"); Store.SetPref("versione-vista", DateTime.UtcNow.AddHours(-h).ToString("o")); Store.SetPref("da-sola-prove", null); asked = 0; }; Func<bool> due = () => { var v = Renew.Due(DateTime.UtcNow); return v != null && v.Equals(nine); }; Func<bool> go = () => Renew.Alone(() => calm);
+                Latest.Wish = "si"; Latest.Alone = ""; seen(7); check("mai chiesto: non parte", !due() && !go() && asked == 0 && !Renew.Minds(nine)); Latest.Alone = "no"; check("ha detto no: non parte e resta l'avviso", !due() && !go() && asked == 0 && !Renew.Minds(nine)); Latest.Alone = "si"; check("ha detto si: tocca a lei, senza avviso", due() && Renew.Minds(nine));
+                Latest.Wish = "no"; check("avviso spento: non parte", !due() && !Latest.Self); Latest.Wish = "si"; seen(5); check("uscita da cinque ore: aspetta", !due() && Renew.Minds(nine)); Store.SetPref("versione-vista", DateTime.UtcNow.AddDays(3).ToString("o")); check("ora del PC tornata indietro: riparte da adesso", !due() && Latest.Since(DateTime.UtcNow.AddHours(7)) >= TimeSpan.FromHours(6)); seen(7);
+                Guard.Pretend = false; check("OkCapo non accesa col PC: resta il pulsante", !due() && !Renew.Minds(nine)); Guard.Pretend = true; Renew.Off = true; check("copia fatta in casa: mai", !due() && !Renew.Minds(nine)); Renew.Off = false; Store.SetPref("versione-nuova", Latest.Mine.ToString(2)); check("stessa versione: mai", Renew.Due(DateTime.UtcNow) == null); seen(7);
+                calm = false; check("sta preparando una partita: non scarica", !go() && asked == 0 && due()); calm = true; Renew.Free = () => false; check("si gioca, o c'e qualcuno al PC: non scarica", !go() && asked == 0 && due()); int look = 0; Renew.Free = () => ++look < 2; Renew.Mock = v => new Renew.Copy { File = "mai", Sum = "", V = v }; check("il gioco parte mentre scarica: non apre niente e riprova al giro dopo", !go() && look == 2 && due()); Renew.Mock = null; Renew.Free = () => true;
+                page = "giu"; for (int i = 0; i < 5; i++) { go(); Store.SetPref("da-sola-prove", (Store.Pref("da-sola-prove", "") + "").Split('|')[0] + "|" + Store.Pref("da-sola-prove", "||").Split('|')[1] + "|" + DateTime.UtcNow.AddHours(-4).ToString("o")); } check("senza internet cinque volte: non conta, riprova", asked == 5 && due() && Renew.Minds(nine));
+                seen(7); page = null; go(); check("firma non ancora pronta: aspetta tre ore e non conta", asked == 1 && !due() && !go() && asked == 1 && Store.Pref("da-sola-prove", "").StartsWith("9.9|0|") && Renew.Minds(nine)); Store.SetPref("versione-vista", DateTime.UtcNow.AddDays(-4).ToString("o")); check("firma mai arrivata: torna l'avviso", !Renew.Minds(nine));
+                seen(7); page = "robaccia"; go(); check("firma sbagliata: non apre niente, e per tre ore basta", asked == 1 && !due() && Store.Pref("da-sola-prove", "").StartsWith("9.9|1|") && !Directory.Exists(Renew.Folder)); for (int i = 2; i <= 3; i++) { Store.SetPref("da-sola-prove", "9.9|" + (i - 1) + "|" + DateTime.UtcNow.AddHours(-4).ToString("o")); go(); } check("tre volte male: smette, e torna l'avviso col pulsante", asked == 3 && !Renew.Minds(nine)); Store.SetPref("da-sola-prove", "9.9|3|" + DateTime.UtcNow.AddDays(-9).ToString("o")); check("dopo giorni non insiste", !due() && !go() && asked == 3);
+                Store.SetPref("versione-nuova", "9.10"); check("una versione dopo: ricomincia", Renew.Due(DateTime.UtcNow) != null && Renew.Minds(new Version(9, 10))); Store.SetPref("da-sola-prove", "robaccia|x"); seen(7); Store.SetPref("da-sola-prove", "9.9|x|y"); check("appunti rovinati: non cade", due());
+                Installer.Fake = Latest.Mine; check("comando storto: non fa niente", Renew.Finish(new[] { "--aggiorna-zitta" }) == 87 && Renew.Finish(new[] { "--aggiorna-zitta", "x" }) == 87); Installer.Fake = new Version(99, 0); check("installata piu nuova: mai indietro, neanche da sola", Renew.Finish(new[] { "--aggiorna-zitta", "1" }) == 87); Installer.Fake = new Version(1, 0); Guard.Pretend = false; check("guardiano spento intanto: rinuncia in silenzio", Renew.Finish(new[] { "--aggiorna-zitta", "1" }) == 1); Guard.Pretend = true; var shown = Renew.Window; Renew.Window = () => true; check("finestra aperta intanto: rinuncia in silenzio", Renew.Finish(new[] { "--aggiorna-zitta", "1" }) == 1); Renew.Window = shown; Installer.Fake = null;
+                Store.SetPref("aggiornata-da", "1.0+"); string done = Renew.Done(); check("dopo, alla prima apertura lo dice", done != null && done.Contains("da sola") && done.Contains("dalla 1.0 alla") && Renew.Done() == null); check("nessuno al PC: la risposta arriva senza errori", !free() || true);
+            }
+            Renew.Free = free; Renew.Pretend = false; Renew.Key = ""; Guard.Pretend = null; Latest.Wish = wish; Latest.Alone = self; foreach (var p in new[] { "versione-nuova", "versione-vista", "da-sola-prove" }) Store.SetPref(p, null);
+        }
+
         // Il giro vero, con due programmi veri in una cartella finta. Vedi prova-rinnovo.sh.
         internal static int Live(string[] a)
         {
@@ -70,6 +93,7 @@ namespace OkCapoApp
             using (var k = NewKey())
             {
                 Renew.Key = PublicOf(k); string page = Sign(Body(a[3], zip, exe), k); Renew.Get = (u, n) => u == Renew.Place ? B(page) : zip; string r;
+                if (a[0] == "--prova-rinnovo-zitta") { Renew.Free = () => true; Latest.Wish = Latest.Alone = "si"; Store.SetPref("versione-nuova", a[3]); Store.SetPref("versione-vista", DateTime.UtcNow.AddHours(-7).ToString("o")); Store.SetPref("da-sola-prove", null); File.WriteAllText(a[1], Renew.Alone(() => true) ? "partita" : "ferma: " + Store.Pref("da-sola-prove", ""), Encoding.UTF8); return 0; }
                 try { var t = Stopwatch.StartNew(); bool ready = Renew.Ready; Renew.Open(Renew.Fetch(Version.Parse(a[3]))); r = "partita, pronta " + ready; } catch (Friendly e) { r = e.Message; } File.WriteAllText(a[1], r, Encoding.UTF8); Thread.Sleep(1500); return 0; // la finestra di prima resta aperta ancora un po'
             }
         }
@@ -80,6 +104,17 @@ namespace OkCapoApp
         async Task Renewal(Photos f)
         {
             await Task.Run(() => RenewTrial.Checks((n, ok) => Win.Dispatcher.Invoke(new Action(() => f.Check("aggiornamento: " + n, ok)))));
+            await Task.Run(() => RenewTrial.Alone((n, ok) => Win.Dispatcher.Invoke(new Action(() => f.Check("da sola: " + n, ok)))));
+            using (var k = RenewTrial.NewKey())
+            {
+                Renew.Key = RenewTrial.PublicOf(k); Renew.Pretend = true; Guard.Pretend = true; Latest.Alone = "no"; Inside(false); await Quiet(); int looked = 0; Latest.Ask = () => { looked++; return null; };
+                Latest.Wish = "si"; Latest.Alone = ""; var q = MayLook(); await Asked(); f.Check("da sola: chi aveva gia l'avviso sceglie una volta", asking != null && askTitle.Text.Contains("da sola") && looked == 0 && !Latest.Self); await f.Shot("105-da-sola"); Answer(false); await q; f.Check("da sola: dice no, resta l'avviso", Latest.On && Latest.Alone == "no" && !Latest.Self); q = MayLook(); await Quiet(); f.Check("da sola: non lo richiede", asking == null && q.IsCompleted);
+                Latest.Alone = ""; q = MayLook(); await Asked(); Answer(true); await q; f.Check("da sola: dice si", Latest.Self); Latest.Wish = ""; Latest.Alone = ""; Latest.Forget(); q = MayLook(); await Asked(); Answer(false); await q; f.Check("da sola: mai chiesto niente e dice no, nessuna richiesta", Latest.Wish == "no" && Latest.Alone == "no" && !Latest.On); Latest.Wish = "no"; Latest.Alone = ""; q = MayLook(); await Quiet(); f.Check("da sola: chi non vuole nemmeno l'avviso non viene disturbato", asking == null && q.IsCompleted);
+                Latest.Wish = Latest.Alone = "si"; Go("impostazioni"); await Quiet(); await Long(f, "106-impostazioni-da-sola"); last = last ?? new ScanResult { Findings = new List<Finding>(), When = DateTime.Now, Plan = new List<PlanItem>(), Pc = new Pc() }; string clip = null; Reports.Clip = x => { clip = x; return true; };
+                q = SaveReport(); await Asked(); var made = Directory.GetFiles(Reports.Desk, "Rapporto OkCapo *.txt"); f.Check("rapporto: un clic, copiato e sul desktop", asking != null && askTitle.Text == "Rapporto pronto" && clip != null && clip.StartsWith("RAPPORTO DI OKCAPO") && made.Length == 1 && File.ReadAllText(made[0]) == clip); await f.Shot("107-rapporto"); Answer(false); await q;
+                q = SaveReport(); await Asked(); Answer(false); await q; f.Check("rapporto: rifatto lo stesso giorno, resta uno solo", Directory.GetFiles(Reports.Desk, "Rapporto OkCapo *.txt").Length == 1); File.WriteAllText(made[0], "una cosa mia"); Reports.Clip = x => false; q = SaveReport(); await Asked(); f.Check("rapporto: non copre un file della persona, e senza appunti dice di allegarlo", File.ReadAllText(made[0]) == "una cosa mia" && Directory.GetFiles(Reports.Desk, "Rapporto OkCapo *.txt").Length == 2 && ((askBody.Child as TextBlock) ?? new TextBlock()).Text.Contains("allegalo")); Answer(false); await q;
+                foreach (var x in Directory.GetFiles(Reports.Desk, "Rapporto OkCapo *.txt")) File.Delete(x); Reports.Clip = x => true; Guard.Pretend = null; Renew.Pretend = false; Renew.Key = ""; Latest.Ask = () => null; Latest.Alone = "no";
+            }
             using (var k = RenewTrial.NewKey())
             {
                 Renew.Key = RenewTrial.PublicOf(k); Renew.Pretend = true; Store.SetPref("versione-nuova", "9.9"); Latest.Wish = "si"; Inside(false); await Quiet(); ShowWho(); await Quiet();

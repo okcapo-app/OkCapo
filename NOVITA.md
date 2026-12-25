@@ -1,5 +1,13 @@
 # Novità di OkCapo
 
+## 4.9
+
+Da adesso OkCapo si tiene aggiornata da sola, e chiedere aiuto è più facile.
+
+- **Si aggiorna da sola.** Se dici di sì, quando esce una versione nuova OkCapo la scarica, controlla la firma e la mette al posto della vecchia: solo a finestra chiusa, mai mentre giochi e quando nessuno sta usando il PC. Se la versione nuova non parte, torna quella di prima. Alla prima apertura te lo dice. Se dici di no, resta il pulsante "Aggiorna" di sempre.
+- **Rapporto con un clic.** Il pulsante "Rapporto" adesso lo copia e lo mette sul desktop: apri la chat e premi Ctrl+V. Dice anche se il PC è fisso o portatile, se usi il cavo o il Wi-Fi, come sono andate le ultime partite e gli errori di OkCapo. Niente nomi, cartelle o indirizzi, e lo mandi sempre tu.
+- **Corretto:** dopo un aggiornamento con un clic, quello successivo poteva fermarsi con "Sto ancora finendo l'aggiornamento di prima" finché non riavviavi il PC. Se ti capita passando a questa, riavvia il PC e riprova.
+
 ## 4.8
 
 La più grande finora: misura da sola cosa ti aiuta, abbassa i processi con un clic e ha i consigli giusti per ogni gioco.

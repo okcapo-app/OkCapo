@@ -11,13 +11,16 @@ using System.Windows.Automation;
 namespace OkCapoApp
 {
     // Guarda se nella pagina ufficiale c'e una versione piu nuova, al massimo una volta al giorno. Lo dice e basta:
-    // non scarica e non installa niente da sola (al clic ci pensa Renew.cs). Chiede solo "qual e l'ultima versione?", senza dire niente di questo PC.
+    // scaricare e installare e compito di Renew.cs, al clic o da sola se la persona ha detto si. Chiede solo "qual e l'ultima versione?", senza dire niente di questo PC.
     public static class Latest
     {
         public const string Page = "https://github.com/okcapo-app/OkCapo/releases/latest";
         // "" = mai detto alla persona: finche non lo sa non parte nessuna richiesta. "si" o "no" = la sua scelta.
         public static string Wish { get { return Store.Pref("versione-avviso", ""); } set { Store.SetPref("versione-avviso", value); } }
         public static bool On { get { return Wish == "si"; } }
+        // Si aggiorna da sola? "" = mai chiesto, "si" o "no" = la sua scelta. Senza l'avviso acceso non vale.
+        public static string Alone { get { return Store.Pref("versione-da-sola", ""); } set { Store.SetPref("versione-da-sola", value); } }
+        public static bool Self { get { return On && Alone == "si"; } }
         public static Version Mine { get { var v = Assembly.GetExecutingAssembly().GetName().Version; return new Version(v.Major, v.Minor); } }
 
         // La pagina risponde con l'indirizzo dell'ultima versione. Vale solo se e esattamente la nostra pagina con due numeri: tutto il resto si ignora.
@@ -47,6 +50,12 @@ namespace OkCapoApp
         }
         // Uscita da piu di tre giorni e ancora senza firma: di solito si firma in pochi minuti. Allora si torna alla pagina, o chi ha OkCapo resterebbe fermo.
         internal static bool Stale { get { DateTime at; return DateTime.TryParse(Store.Pref("versione-vista", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out at) && DateTime.UtcNow - at > TimeSpan.FromDays(3); } }
+        // Da quanto si vede la versione nuova. Se l'ora del PC e tornata indietro si riparte da adesso.
+        internal static TimeSpan Since(DateTime now)
+        {
+            DateTime at; if (DateTime.TryParse(Store.Pref("versione-vista", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out at) && at <= now) return now - at;
+            Store.SetPref("versione-vista", now.ToString("o", CultureInfo.InvariantCulture)); return TimeSpan.Zero;
+        }
         internal static void Forget() { lock (gate) tried = default(DateTime); }
         // Niente = nessuna risposta, si riprova piu tardi. Una risposta qualsiasi, anche strana, vale come la richiesta di oggi.
         // Solo l'intestazione, cifrata, senza biscotti e senza seguire la deviazione: il corpo della pagina non serve.
@@ -98,8 +107,10 @@ namespace OkCapoApp
         // Chi aveva gia OkCapo sceglie qui, prima della prima richiesta. Se chiude senza rispondere si richiede la volta dopo.
         async Task MayLook()
         {
-            if (Latest.Wish.Length > 0 || asking != null) return; bool yes = await Ask("Ti avviso quando esce una versione nuova?", "Una volta al giorno guardo la pagina di OkCapo su GitHub e, se è uscita, te lo dico. Se aggiornare lo decidi tu. Non mando niente del tuo PC: GitHub vede solo il tuo indirizzo internet, come ogni sito. Si cambia quando vuoi in Impostazioni.", "Sì, avvisami", false, "No, grazie");
-            Latest.Wish = yes ? "si" : "no"; if (yes) await Task.Run(() => LookForNew());
+            if (asking != null) return; bool fresh = Latest.Wish.Length == 0, can = Renew.Ready && Latest.Alone.Length == 0; if (!fresh && !(can && Latest.On)) return; bool yes;
+            if (can) yes = await Ask("Mi aggiorno da sola?", "Una volta al giorno guardo la pagina di OkCapo su GitHub. Se c'è una versione nuova la scarico da lì, controllo la firma di chi fa OkCapo e la metto al posto di questa: solo a finestra chiusa e mai mentre giochi. Profilo, modifiche e partite restano. Non mando niente del tuo PC: GitHub vede solo il tuo indirizzo internet, come ogni sito. Si cambia quando vuoi in Impostazioni.", "Sì, fai da sola", false, fresh ? "No, grazie" : "No, avvisami soltanto");
+            else yes = await Ask("Ti avviso quando esce una versione nuova?", "Una volta al giorno guardo la pagina di OkCapo su GitHub e, se è uscita, te lo dico. Se aggiornare lo decidi tu. Non mando niente del tuo PC: GitHub vede solo il tuo indirizzo internet, come ogni sito. Si cambia quando vuoi in Impostazioni.", "Sì, avvisami", false, "No, grazie");
+            if (can) Latest.Alone = yes ? "si" : "no"; if (fresh) Latest.Wish = yes ? "si" : "no"; if (yes) await Task.Run(() => LookForNew());
         }
         // Fuori dal filo della finestra. Se c'e una novita compare il pulsante nel menu.
         void LookForNew() { try { var had = Latest.Newer; Latest.Look(); if (!Equals(had, Latest.Newer)) Win.Dispatcher.BeginInvoke(new Action(ShowWho)); } catch (Exception e) { Plain(e); } }

@@ -372,9 +372,10 @@ namespace OkCapoApp
         async Task SaveReport()
         {
             var r = last; if (r == null) return; string text = await Task.Run(() => Reports.Text(r));
-            var d = new Microsoft.Win32.SaveFileDialog { FileName = "Rapporto OkCapo " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".txt", Filter = "Testo|*.txt", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
-            if (d.ShowDialog(Win) != true) return; File.WriteAllText(d.FileName, text, new System.Text.UTF8Encoding(true));
-            Say("Rapporto salvato. Ho tolto il nome del tuo account e quello del PC. Ci sono i componenti, i giochi e i programmi: dagli un'occhiata prima di mandarlo.", true);
+            string file = await Task.Run(() => Reports.Save(text)); bool copied = Reports.Copy(text); if (file == null && !copied) { Say("Non riesco a salvare il rapporto sul desktop. Guarda se c'è spazio sul disco e riprova.", false); return; }
+            string how = (copied ? "L'ho già copiato: apri la chat di chi ti aiuta e premi Ctrl+V. " : "") + (file == null ? "" : copied ? "È anche sul desktop, si chiama “" + System.IO.Path.GetFileNameWithoutExtension(file) + "”. " : "È sul desktop, si chiama “" + System.IO.Path.GetFileNameWithoutExtension(file) + "”: allegalo nella chat di chi ti aiuta. ");
+            how += "Non l'ho mandato a nessuno: lo fai tu. Ho tolto il nome del tuo account e quello del PC. Dentro ci sono i componenti, i programmi, i giochi, le ultime partite e gli errori di OkCapo.";
+            if (await Ask("Rapporto pronto", how, file == null ? "Ho capito" : "Fammelo leggere", false, file == null ? null : "Chiudi") && file != null) Launch(file);
         }
     }
 }

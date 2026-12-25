@@ -20,16 +20,24 @@ namespace OkCapoApp
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", Name = "OkCapo Guardiano";
 #if PROVA
-        const string Alive = @"Local\OkCapoGuardianoProva", StopName = @"Local\OkCapoGuardianoFermoProva"; // le prove non fermano quello vero
+        static readonly string Alive = @"Local\OkCapoGuardianoProva" + Environment.GetEnvironmentVariable("OKCAPO_NOME"), StopName = @"Local\OkCapoGuardianoFermoProva" + Environment.GetEnvironmentVariable("OKCAPO_NOME"); // le prove non fermano quello vero, e due prove insieme non si disturbano
 #else
         const string Alive = @"Local\OkCapoGuardiano", StopName = @"Local\OkCapoGuardianoFermo";
 #endif
         static string Command { get { return "\"" + Installer.Exe + "\" --guardiano"; } }
 
+#if PROVA
+        // Un guardiano finto per provare l'aggiornamento: tiene solo il posto, senza icona e senza toccare il PC. Con "non-resta.txt" accanto, la versione nuova cade subito.
+        internal static bool? Pretend = Environment.GetEnvironmentVariable("OKCAPO_GUARDIANO") == "finto" ? true : (bool?)null;
+        static int Dummy() { if (Latest.Mine.Major == 9 && File.Exists(Path.Combine(Installer.Dir, "non-resta.txt"))) return 1; using (var m = new Mutex(true, Alive)) using (var e = new EventWaitHandle(false, EventResetMode.AutoReset, StopName)) { e.WaitOne(90000); m.ReleaseMutex(); } return 0; }
+#endif
         public static bool Enabled
         {
             get
             {
+#if PROVA
+                if (Pretend.HasValue) return Pretend.Value;
+#endif
                 if (string.IsNullOrEmpty(Reg.Get("HKCU", RunKey, Name) as string)) return false;
                 var b = Reg.Get("HKCU", Approved, Name) as byte[]; return b == null || b.Length == 0 || (b[0] & 1) == 0; // spento da Gestione attivita vale come spento
             }
@@ -65,7 +73,8 @@ namespace OkCapoApp
             Reg.Set("HKCU", RunKey, Name, Command); Reg.Set("HKCU", Approved, Name, null); Wish = "si"; Start(); Store.Log("Acceso: guardiano");
         }
         public static void Disable() { Reg.Set("HKCU", RunKey, Name, null); Reg.Set("HKCU", Approved, Name, null); Wish = "no"; Sweep.On = false; Stop(); Store.Log("Spento: guardiano"); }
-        public static void Start() { if (!Running && File.Exists(Installer.Exe)) using (Process.Start(new ProcessStartInfo(Installer.Exe, "--guardiano") { UseShellExecute = false })) { } }
+        // La cartella di lavoro e quella di OkCapo: se restasse quella di chi lo accende, dopo un aggiornamento terrebbe occupata la cartella di passaggio e quello dopo non partirebbe.
+        public static void Start() { if (!Running && File.Exists(Installer.Exe)) using (Process.Start(new ProcessStartInfo(Installer.Exe, "--guardiano") { UseShellExecute = false, WorkingDirectory = Installer.Dir })) { } }
         public static void Stop()
         {
             EventWaitHandle e; if (EventWaitHandle.TryOpenExisting(StopName, out e)) using (e) e.Set();
@@ -93,12 +102,15 @@ namespace OkCapoApp
         static void Fallen(object error, Stopwatch alive)
         {
             var x = error as Exception; bool again = alive.ElapsedMilliseconds >= Lived; Store.Log("ERRORE guardiano, si chiude: " + (x == null ? "?" : x.GetType().Name + ": " + x.Message) + (again ? ". Ne accendo un altro" : "")); try { File.Delete(Sign); } catch (Exception) { } // il motivo e gia scritto
-            if (again) try { using (Process.Start(new ProcessStartInfo(Installer.Exe, "--guardiano dopo") { UseShellExecute = false })) { } } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); }
+            if (again) try { using (Process.Start(new ProcessStartInfo(Installer.Exe, "--guardiano dopo") { UseShellExecute = false, WorkingDirectory = Installer.Dir })) { } } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static int GuardMain(bool after = false)
         {
+#if PROVA
+            if (Environment.GetEnvironmentVariable("OKCAPO_GUARDIANO") == "finto") return Dummy();
+#endif
             for (int i = 0; after && i < 120 && Running; i++) Thread.Sleep(250);
             bool mine; using (var m = new Mutex(true, Alive, out mine))
             {
@@ -165,7 +177,7 @@ namespace OkCapoApp
                 if (DateTime.Now - updatesAt > TimeSpan.FromHours(6)) { var u = Updates.Read(); updatesAt = DateTime.Now; updates = u.Level == Level.Unknown ? -1 : u.Pending.Count; } if (updates < 0) return;
                 if (DateTime.Now - Since("aggiornamenti-dal", updates > 0) > TimeSpan.FromDays(7)) l.Add(new Alert { Key = "aggiornamenti", Text = "C'è un aggiornamento di Windows che aspetta da più di una settimana." });
             });
-            Try(() => { if (settled && !FullScreen.Busy()) Latest.Look(); var v = Latest.Newer; if (v != null) l.Add(new Alert { Key = "versione-" + v.ToString(2), Text = "È uscita OkCapo " + v.ToString(2) + ". Aprila: in basso a sinistra c'è il pulsante per scaricarla." }); });
+            Try(() => { if (settled && !FullScreen.Busy()) Latest.Look(); var v = Latest.Newer; if (v != null && !Renew.Minds(v)) l.Add(new Alert { Key = "versione-" + v.ToString(2), Text = "È uscita OkCapo " + v.ToString(2) + ". Aprila: in basso a sinistra c'è il pulsante per scaricarla." }); });
             return l;
         }
 
@@ -195,7 +207,7 @@ namespace OkCapoApp
     class Tray : ApplicationContext
     {
         readonly NotifyIcon icon; readonly System.Windows.Forms.Timer timer; readonly Watcher watcher = new Watcher(); readonly Icon calm, alarm; readonly SynchronizationContext ui; readonly RegisteredWaitHandle wait;
-        Alert waiting; DateTime waitingFrom; bool looking; readonly AutoPlay auto = new AutoPlay(); readonly System.Windows.Forms.Timer play; bool stepping;
+        Alert waiting; DateTime waitingFrom; bool looking, tidied; readonly AutoPlay auto = new AutoPlay(); readonly System.Windows.Forms.Timer play; bool stepping;
 
         public Tray(EventWaitHandle stop)
         {
@@ -221,7 +233,7 @@ namespace OkCapoApp
         void Tick()
         {
             if (waiting != null) { Tell(waiting); return; } if (looking) return; looking = true;
-            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
+            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { if (!tidied && !Renew.Window()) tidied = Renew.Clean(); if (Renew.Alone(() => auto.Now == null)) return null; } catch (Exception e) { Store.Log("ERRORE aggiornamento: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
         }
         void Tell(Alert a)
         {
