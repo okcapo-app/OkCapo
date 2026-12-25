@@ -104,12 +104,14 @@ namespace OkCapoApp
         }
 
         // ---- Cronologia ----------------------------------------------------------------
-        void History()
+        async void History()
         {
-            var p = NewPage("Cronologia", "Tutto quello che OkCapo ha cambiato. Puoi annullare una cosa sola oppure tutto."); var kept = Store.All(); var card = Card(p, "Cambiate adesso"); var list = new List<Mod>();
+            int v = visit; var p = NewPage("Cronologia", "Tutto quello che OkCapo ha cambiato. Puoi annullare una cosa sola oppure tutto."); var kept = Store.All(); var list = new List<Mod>();
+            // Si cercano lontano dalla finestra: alcune chiedono al driver o guardano i giochi installati.
+            var found = await Load(() => Drs.Together(() => kept.Select(k => k.Id).Distinct().ToDictionary(k => k, k => { try { return Tuple.Create(Catalog.Find(k), false); } catch (Exception) { return Tuple.Create((Mod)null, true); } }))); if (v != visit) return; var card = Card(p, "Cambiate adesso");
             foreach (var g in kept.GroupBy(k => k.Id).OrderByDescending(g => g.Max(k => k.When)))
             {
-                Mod t = null; bool busy = false; try { t = Catalog.Find(g.Key); } catch (Exception) { busy = true; } string id = g.Key;
+                string id = g.Key; Mod t = found[id].Item1; bool busy = found[id].Item2;
                 if (busy || t == null && id.StartsWith("schermo|", StringComparison.Ordinal)) { Row(card, busy ? "Una modifica che adesso non riesco a leggere" : "La frequenza di uno schermo che ora è staccato", busy ? "Riprova tra poco: il valore di prima è al sicuro." : "Ricollega lo schermo e torna qui: il valore di prima è al sicuro.", null); continue; }
                 if (t == null) { Row(card, "Una modifica che non trovo più", "Il programma a cui si riferiva adesso non c'è. Se torna, la puoi annullare da qui. Se la togli dalla lista, non più.", Btn("Togli dalla lista", "Ghost", async () => { if (await Ask("Togliere questa modifica dalla lista?", T("Dimentico il valore che c'era prima: dopo non si può più rimettere.", 14.5, "Muted", false), "Toglila", true, "Lasciala")) { Store.Forget(id); Go("cronologia"); } })); continue; }
                 list.Add(t); Row(card, t.Title, "Cambiata il " + g.Max(k => k.When).ToString("d MMMM 'alle' HH:mm", It) + "." + (t.Admin ? " Chiede la conferma di Windows." : ""), Btn("Rimetti com'era", "Ghost", async () =>
@@ -156,6 +158,7 @@ namespace OkCapoApp
             Row(me, "Resta collegato", "Se lo spegni, OkCapo chiede la password ogni volta che si apre.", Toggle("Resta collegato", Profile.StayIn, on => { Profile.StayIn = on; return null; }, () => Profile.StayIn, on => on ? "Non chiederò più la password." : "La prossima volta chiederò la password."));
             var priv = Card(p, "Cosa esce dal tuo PC");
             Row(priv, Tally.On ? "Solo il conteggio" : "Nessun dato", (Tally.On ? "Mando un numero a caso, la versione, i giorni e i minuti d'uso. Nient'altro. " : "OkCapo non manda i tuoi dati a nessuno. ") + "Se l'avviso di versione nuova è acceso, una volta al giorno chiedo alla pagina di OkCapo su GitHub qual è l'ultima, senza dire niente del PC: GitHub vede il tuo indirizzo internet, come ogni sito. " + "Il test della rete parte solo se lo premi. Altri pulsanti aprono pagine di Windows o siti ufficiali, sempre quando li premi tu.", null); CountRow(priv);
+            Row(priv, "Cosa tocco e cosa no", "Cosa guardo, cosa posso cambiare e cosa non tocco mai.", Btn("Leggi", "Ghost", async () => { var said = new StackPanel(); Promise(said); await Ask("Cosa tocco e cosa no", said, "Ho capito", false, null); }));
             Row(priv, "Il diario e i valori di prima", "Sono file di testo in una cartella del tuo profilo.", Btn("Apri la cartella", "Ghost", () => { Directory.CreateDirectory(Store.Dir); Launch(Store.Dir); }));
             var about = T("OkCapo " + typeof(Installer).Assembly.GetName().Version.ToString(2) + ". Fatto per gli amici, gratis.", 13, "Muted", false); p.Children.Add(about);
         }

@@ -20,8 +20,9 @@
 - **Migliora:** propone le modifiche che servono a quel PC e spiega ognuna in parole semplici. Decidi tu quali fare.
 - **Torna indietro:** prima di cambiare un'impostazione scrive com'era. Dalla pagina Cronologia si rimette tutto a posto, una voce alla volta o insieme.
 - **Aiuta quando giochi:** mette in silenzio i programmi in sottofondo e, se vuoi, chiude quelli che scegli tu. Quando esci li rimette normali.
+- **Prepara la scheda video:** se vuoi, imposta il driver NVIDIA per un gioco solo e, sui PC con due schede, fa usare quella potente. Si annulla.
 - **Guarda le impostazioni dei giochi:** le legge e dice cosa cambiare e perché. Cambia i file solo di FiveM e Minecraft, se premi tu il pulsante, e si annulla.
-- **Misura:** conta gli FPS veri, dice cosa frena il gioco e trova gli scatti. Il ritardo dei comandi è una stima, e lo dice.
+- **Misura:** conta gli FPS veri, dice cosa frena il gioco, trova gli scatti e spiega il motivo probabile dei cali. Il ritardo dei comandi è una stima, e lo dice.
 - **Pulisce:** cancella solo file che i programmi rifanno da soli. Questi non tornano, e l'app lo dice prima.
 - **Prova la rete:** dice se il problema è il PC, il Wi-Fi o la linea. Non chiede mai la password del router.
 
@@ -35,11 +36,11 @@
 
 ## Cosa cambia nel PC
 
-Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs).
+Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs).
 
 ## Come si installa e come si toglie
 
-Si apre `OkCapo.exe`. Alla terza domanda c'è una spunta, già messa, "Accendi OkCapo col PC": se la lasci, OkCapo si copia in una cartella fissa, si mette nel menu Start e sul desktop e si accende col PC, con una piccola icona vicino all'orologio e senza finestre. Se la togli non installa niente. Si cambia quando vuoi da Impostazioni.
+Si apre `OkCapo.exe`. Prima del primo controllo c'è una spunta, già messa, "Installa OkCapo e accendila col PC": se la lasci, OkCapo si copia in una cartella fissa, si mette nel menu Start e sul desktop e si accende col PC, con una piccola icona vicino all'orologio e senza finestre. Se la togli non installa niente. Si cambia quando vuoi da Impostazioni.
 
 Per aggiornarlo scarica la versione nuova, chiudi la finestra di OkCapo e apri quella nuova: chiede lei se mettersi al posto di quella vecchia.
 
@@ -81,6 +82,7 @@ OkCapo is a free, open source PC check-up tool for Windows 10 and 11, with an It
 
 - Runs about 50 read-only checks on hardware, Windows, health, network and games.
 - Suggests a small set of settings changes, explains each one and applies only what the user confirms. Previous values are saved first, and every settings change can be undone from the History page. Deleted cache files cannot be restored, and the app says so.
+- On request it sets two NVIDIA driver options for a single game, and picks the powerful GPU on PCs with two; both can be undone. It never overclocks.
 - While you play, it quiets background programs and restores them afterwards. It reads game settings and explains what to change; it only writes the files of FiveM and Minecraft, on request, and that can be undone. It never enters game processes and never touches anti-cheats.
 - Starts with Windows (tray icon only) unless the user clears the box shown during setup.
 - Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and does not update itself: it only tells you when a new version is out.

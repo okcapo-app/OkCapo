@@ -87,7 +87,7 @@ namespace OkCapoApp
         public static FpsResult Keep(FpsMeter m, Brake b, Witness eye, Game g, bool boost)
         {
             var r = m.Result(null, 20); if (r == null || r.Seconds < 60) { Short(g, r == null ? 0 : r.Seconds); return null; } Store.SetPref("corta|" + g.Id, null); int[] hz; try { hz = Displays.All().Select(s => s.Hz).ToArray(); } catch (Friendly) { hz = new int[0]; }
-            r.Game = g.Id; r.Boost = boost; r.Card = b.Card; r.State = Brake.Judge(r.Card, r.Average, hz); r.Trouble = b.Trouble; if (r.Trouble.Length == 0 && eye != null) r.Trouble = eye.Trouble; Matches.Add(r); var path = m.Path(20); if (path != null) path.Save(g.Id); else Trail.Forget(g.Id);
+            r.Game = g.Id; r.Boost = boost; r.Card = b.Card; r.State = Brake.Judge(r.Card, r.Average, hz); r.Trouble = b.Trouble; if (r.Trouble.Length == 0 && eye != null) r.Trouble = eye.Trouble; Matches.Add(r); var path = m.Path(20); if (path != null) { path.Save(g.Id); if (eye != null) eye.Explain(path.Drops); Drop.Save(g.Id, path.Drops); } else Trail.Forget(g.Id); Store.SetPref("corrente|" + g.Id, r.State == "scheda" && b.Tight >= 50 ? b.Tight.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
             if (eye != null) { DateTime first; var big = m.Pauses(out first); StutterReport.From(big, first, r.Seconds, 1000 / r.Average, eye.Judge).Save(g.Id); }
             Store.Log("Partita misurata: " + g.Title + ", " + r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori"); return r;
         }

@@ -171,7 +171,7 @@ namespace OkCapoApp
         void Feed(int pid, List<int> n)
         {
             var only = Only; if (only != null && !only(pid)) { lock (got) now.Remove(pid); return; }
-            lock (got) { List<int> all; if (!got.TryGetValue(pid, out all)) got[pid] = all = new List<int>(); if (all.Count == 0) born[pid] = DateTime.Now; if (all.Count < 6000000) all.AddRange(n); now[pid] = n.Count; List<double[]> t; if (!line.TryGetValue(pid, out t)) line[pid] = t = new List<double[]>(); if (t.Count < 60000 && n.Count > 0) t.Add(new[] { n.Sum(x => (double)x) / 1e6, n.Count }); }
+            lock (got) { List<int> all; if (!got.TryGetValue(pid, out all)) got[pid] = all = new List<int>(); if (all.Count == 0) born[pid] = DateTime.Now; if (all.Count < 6000000) all.AddRange(n); now[pid] = n.Count; List<double[]> t; if (!line.TryGetValue(pid, out t)) line[pid] = t = new List<double[]>(); if (t.Count < 60000 && n.Count > 0) t.Add(new[] { n.Sum(x => (double)x) / 1e6, n.Count, Drop.Clock(DateTime.Now) }); }
         }
         void Listen()
         {

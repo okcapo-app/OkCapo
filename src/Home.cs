@@ -152,7 +152,7 @@ namespace OkCapoApp
             try { r = await Task.Run(() => Scanner.Run(mark, token)); } catch (Exception e) { err = Plain(e); }
             scanning = false; diaryBox = null; dialNow = null; dialBar = null; zones.Clear(); logo.Finito(r != null);
             if (r == null) { states = null; if (last != null) { states = last.States; tips = last.Tips; } Say(err ?? "Scansione fermata. Non è cambiato niente.", err == null ? (bool?)null : false); }
-            else { states = r.States; tips = r.Tips; r.Shown = Environment.TickCount; last = r; changed = false; arrived = Here == "pc"; Say("Controllo finito in " + r.Seconds.ToString("0", It) + " secondi. Voto: " + r.Score + " su 100.", true); }
+            else { states = r.States; tips = r.Tips; r.Shown = Environment.TickCount; last = r; Remember(r); changed = false; arrived = Here == "pc"; Say("Controllo finito in " + r.Seconds.ToString("0", It) + " secondi. Voto: " + r.Score + " su 100.", true); }
             if (Here == "pc") Home();
         }
 
@@ -249,7 +249,7 @@ namespace OkCapoApp
             if (last == null) return; int i = Scanner.Checks.FindIndex(c => c.Id == check);
             foreach (var x in last.Findings.Where(x => x.Check == check && (fix != null ? x.Fix == fix : x.Fix == null && x.Link == "pagina:pulizia")).ToList()) { x.Level = Level.Ok; x.Fix = null; x.Points = 0; x.Detail = "Sistemato adesso: " + title + "."; }
             foreach (var x in last.Plan.Where(x => fix != null && x.Mod != null && x.Mod.Id == fix)) x.Done = true;
-            last.Rate(); if (i >= 0) { last.States[i] = last.Findings.Where(x => x.Check == check).Select(x => x.Level).DefaultIfEmpty(Level.Ok).Max(l => l == Level.Unknown ? Level.Ok : l); if (last.States[i] == Level.Ok) last.Tips[i] = Scanner.Checks[i].Title + ": sistemato"; }
+            last.Rate(); Remember(last); if (i >= 0) { last.States[i] = last.Findings.Where(x => x.Check == check).Select(x => x.Level).DefaultIfEmpty(Level.Ok).Max(l => l == Level.Unknown ? Level.Ok : l); if (last.States[i] == Level.Ok) last.Tips[i] = Scanner.Checks[i].Title + ": sistemato"; }
         }
         bool Busy() { if (working) Say("Sto ancora lavorando: aspetta un momento.", null); return working; }
 

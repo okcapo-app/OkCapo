@@ -200,6 +200,9 @@ namespace OkCapoApp
             finally { Marshal.FreeHGlobal(i.Text); }
         }
 
+        // L'elenco di pochi secondi fa, per chi lo chiede tante volte di fila.
+        static List<Game> lately; static int latelyAt;
+        public static List<Game> Recent() { var l = lately; if (l == null || unchecked((uint)(Environment.TickCount - latelyAt)) > 10000) { l = All(); latelyAt = Environment.TickCount; lately = l; } return l; }
         public static List<Game> All()
         {
             var l = new List<Game>();

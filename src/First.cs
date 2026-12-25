@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+
+namespace OkCapoApp
+{
+    // Una cosa sola da fare, in cima a Gioca. E la promessa di cosa si tocca e cosa no.
+    public partial class MainUi
+    {
+        class Todo { public string Title, Info, Button, Done; public Action Go; public Func<string> Fix; }
+
+        // Il guaio piu importante trovato dal controllo del PC: resta scritto anche quando l'app si chiude. I dischi vengono sempre prima.
+        static void Remember(ScanResult r)
+        {
+            var f = r == null ? null : r.Findings.Where(x => (x.Level == Level.Advice || x.Level == Level.Problem) && x.Points > 0 && (x.Check == "salute-dischi" || Levers.Contains(x.Check))).OrderByDescending(x => x.Check == "salute-dischi").ThenByDescending(x => x.Level == Level.Problem).ThenByDescending(x => x.Points).FirstOrDefault();
+            Store.SetPref("prima-cosa", f == null ? null : f.Check + "\t" + f.Points.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\t" + One(f.Title) + "\t" + One(f.Detail));
+        }
+        static string One(string s) { return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
+
+        // Le modifiche sulla scheda video che si possono fare per questo gioco. Lontano dalla finestra: chiede al driver.
+        class Boost { public Mod Card, Strong; public bool CardOn, StrongOn, Wrong, Busy; }
+        static Boost BoostOf(Game g) { return g == null ? new Boost() : Drs.Together(() => BoostNow(g)); }
+        static Boost BoostNow(Game g)
+        {
+            var b = new Boost();
+            try { b.Card = Drs.For(g); Drs.Follow(b.Card); b.CardOn = b.Card != null && b.Card.IsOn(); b.Busy = b.Card == null && Drs.Busy(g.Id); } catch (Exception e) { Plain(e); b.Card = null; }
+            try { if (Force.Two) { b.Strong = Force.Strong(g.Id, g.Title); b.StrongOn = b.Strong != null && b.Strong.IsOn(); b.Wrong = b.Strong != null && !b.StrongOn && Force.Wrong(g.Id); } } catch (Exception e) { Plain(e); b.Strong = null; } return b;
+        }
+
+        // In ordine di quanto conta. ok raccoglie quello che e gia a posto, per dirlo in una riga sola.
+        List<Todo> Todos(Game g, View w, FpsResult last1, Lag lag, List<string> ok)
+        {
+            var l = new List<Todo>(); int bad = w.Tunes.Count(t => !t.Good); var s = Store.Pref("prima-cosa", "").Split('\t'); int pts = 0; bool lever = s.Length == 4 && int.TryParse(s[1], out pts);
+            if (lever && s[0].StartsWith("mod-", StringComparison.Ordinal)) try { var m = Catalog.Find(s[0].Substring(4)); if (m == null || m.IsOn()) lever = false; } catch (Exception) { } // gia sistemata dopo il controllo
+            Action look = async () => { try { int i = Scanner.Checks.FindIndex(c => c.Id == s[0]); Go("pc"); if (last == null) await StartScan(); if (last != null && Here == "pc" && i >= 0) Reveal(i); } catch (Exception e) { Plain(e); } }; Func<Todo> held = () => new Todo { Title = s[2], Info = s[3], Button = "Come si fa", Go = look };
+            if (lever && s[0] == "salute-dischi") l.Add(held());
+            int juice = Juice.State; if (juice != 0) l.Add(new Todo { Title = Juice.Title(juice), Info = Juice.Why(juice), Button = "Ricontrolla", Go = () => Go("gioca") });
+            if (last == null && Store.Pref("voto", "").Length == 0) l.Add(new Todo { Title = "Controlla il PC", Info = "Pochi secondi: guardo se qualcosa frena i giochi. Non cambio niente.", Button = "Controlla", Go = () => Go("pc") });
+            if (w.Boost.Wrong) l.Add(new Todo { Title = g.Title + " usa la scheda video sbagliata", Info = "Disegna con quella integrata, che è molto più lenta. Lo dico a Windows: vale dalla prossima volta che lo apri.", Button = "Sistema", Fix = () => { Force.Strong(g.Id, g.Title).Set(true); Force.Settle(g.Id); return "Fatto. Se il gioco è aperto, chiudilo e riaprilo."; } });
+            if (lever && s[0] != "salute-dischi" && pts >= 4) l.Add(held());
+            if (bad > 0) l.Add(new Todo { Title = bad == 1 ? "Una impostazione da cambiare" : bad + " impostazioni da cambiare", Info = "Nel gioco: " + string.Join(", ", w.Tunes.Where(t => !t.Good).Take(3).Select(t => t.Name.ToLower(It)).ToArray()) + ".", Button = "Guarda", Go = () => Go("dentro") }); else if (w.Tunes.Count > 0) ok.Add(w.Tunes.Count < 5 ? "impostazioni che leggo" : "impostazioni del gioco");
+            if (!Shy(g)) { if (!(Permit.On && Measure)) l.Add(new Todo { Title = "Misura le tue partite", Info = "Così ti dico cosa frena il gioco e perché gli FPS scendono.", Button = "Accendi", Go = () => Go("mentre") }); else ok.Add("misura"); }
+            if (w.Boost.Card != null) { if (!w.Boost.CardOn) l.Add(new Todo { Title = "Prepara la scheda video", Info = "Due voci NVIDIA, solo per questo gioco: immagini più regolari e meno ritardo.", Button = "Guarda", Go = () => Go("dentro") }); else ok.Add("scheda video"); }
+            if (lever && s[0] != "salute-dischi" && pts < 4) l.Add(held());
+            if (last1 != null && last1.State.Length > 0 && last1.State != "misto") l.Add(new Todo { Title = Brake.Title(last1.State), Info = "Ti dico cosa cambiare.", Button = "Guarda", Go = () => Go("partita") });
+            if (lag == null || !lag.KnowsMouse) l.Add(new Todo { Title = "Prova il tuo mouse", Info = "Dieci secondi per capire se aggiunge ritardo.", Button = "Prova", Go = () => Go("ritardo") }); else ok.Add("mouse"); return l;
+        }
+        void Better(Panel right, Game g, View w, FpsResult last1, Lag lag)
+        {
+            var ok = new List<string>(); var l = Todos(g, w, last1, lag, ok); var first = l.FirstOrDefault(); var hr = H(first == null ? "Non c'è altro da fare" : "La prima cosa da fare", 19); hr.Margin = Gap(0, 0, 0, 10); AutomationProperties.SetHeadingLevel(hr, AutomationHeadingLevel.Level2); right.Children.Add(hr);
+            if (first == null) { var t = T("Per " + g.Title + " il PC è già pronto. Se cambia qualcosa te lo scrivo qui.", 15.5, "OnBand", false); t.Margin = Gap(0, 0, 0, 12); right.Children.Add(t); }
+            else
+            {
+                var t = T(first.Title, 17.5, "Text", true); right.Children.Add(t); var i = T(first.Info, 15, "OnBand", false); i.Margin = Gap(0, 4, 0, 14); right.Children.Add(i);
+                var b = first.Fix == null ? Btn(first.Button, "Primary", first.Go) : Btn(first.Button, "Primary", async () => { string said = await Task.Run(first.Fix); changed = true; Go("gioca"); Say(said, true); }); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = Gap(0, 0, 0, 16); AutomationProperties.SetName(b, first.Button + ": " + first.Title); right.Children.Add(b);
+            }
+            var rest = new StackPanel(); right.Children.Add(rest); foreach (var x in l.Skip(1).Take(2)) { var y = x; Link_(rest, "\uE7BA", "Now", y.Title, null, null, y.Go ?? (() => Go("dentro"))); }
+            Link_(rest, "\uE9F5", "Text", w.Procs + " processi aperti", w.Thief.Length > 0 ? "Mentre giocavi lavorava " + w.Thief : null, "riduci", () => Go("mentre"));
+            if (ok.Count > 0) { var row = new DockPanel { Margin = Gap(0, 14, 0, 0) }; var tick = Icon("\uE73E", 15, "Good"); tick.Width = 38; tick.TextAlignment = TextAlignment.Left; tick.VerticalAlignment = VerticalAlignment.Top; tick.Margin = Gap(0, 3, 0, 0); row.Children.Add(tick); row.Children.Add(T("A posto: " + string.Join(", ", ok.ToArray()) + ".", 14.5, "Muted", false)); right.Children.Add(row); }
+        }
+
+        // Sotto il grafico: perche nel momento peggiore gli FPS sono scesi.
+        UIElement WhyLow(string id)
+        {
+            var d = Drop.Load(id).FirstOrDefault(); if (d == null || d.Cause.Length == 0) return null; var t = T("", 15, "OnBand", false); t.Inlines.Add(new Run("Perché è sceso a " + d.Fps.ToString("0", It) + "? ") { Foreground = B("Text"), FontWeight = FontWeights.Medium });
+            t.Inlines.Add(new Run(Reason(d) + " " + d.Then)); t.Margin = Gap(46, 8, 0, 18); return t;
+        }
+        static string Reason(Drop d) { string w = d.Why; return d.Clear ? "Motivo probabile: " + w + "." : w.Substring(0, 1).ToUpper(It) + w.Substring(1) + "."; }
+        void DropsCard(Panel p, string id)
+        {
+            var l = Drop.Load(id).Where(d => d.Cause.Length > 0).ToList(); if (l.Count == 0) return; var c = Card(p, l.Count == 1 ? "Perché gli FPS sono scesi" : "Perché gli FPS sono scesi, nei momenti peggiori");
+            foreach (var d in l) Row(c, d.Clear ? Icon("\uE7BA", 18, "Warn") : Icon("\uE946", 18, "Muted"), d.Fps.ToString("0", It) + " FPS al minuto " + d.Minute, (Reason(d) + " " + d.Then).Trim(), null);
+        }
+
+        // Le voci della scheda video nella pagina del gioco.
+        void CardRows(Panel left, Boost b)
+        {
+            if (b.Card == null && b.Strong == null && !b.Busy) return; var c = Card(left, "Scheda video"); if (b.Busy) Row(c, "C'è già un profilo per questo gioco", "Nel Pannello di controllo NVIDIA qualcuno ha già scelto le impostazioni di questo gioco: le lascio come sono.", null);
+            Action<Mod, bool, string> add = (m, on, more) => Row(c, m.Title, m.Info + " " + more, Toggle(m.Title, on, want => { m.Set(want); changed = true; return null; }, m.IsOn, want => (want ? "Fatto: " : "Annullato: ") + m.Title + ". Vale dalla prossima volta che apri il gioco."));
+            if (b.Strong != null) add(b.Strong, b.StrongOn, ""); if (b.Card != null) add(b.Card, b.CardOn, "Dà soprattutto immagini più regolari e meno ritardo, non tanti FPS in più. Mentre giochi la scheda consuma e scalda un po' di più. Vale dalla prossima volta che apri il gioco.");
+        }
+        // Quando frena la scheda video: la strada ufficiale per chiederle di piu. Solo sui PC fissi.
+        void TuningRow(Panel c, string id, string card)
+        {
+            if (System.Windows.Forms.SystemInformation.PowerStatus.BatteryChargeStatus != System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) return; var t = Force.Tuning(card); if (t == null) return; int tight; int.TryParse(Store.Pref("corrente|" + id, ""), out tight);
+            Row(c, "Puoi chiedere di più alla scheda video", (tight > 0 ? "Per il " + tight + "% della partita era ferma al suo limite di corrente. " : "") + t[0] + " Gioca prima e dopo: ti dico io se è cambiato davvero.", Btn("Apri la pagina", "Ghost", () => Launch(t[1])));
+        }
+
+        // Cosa guarda, cosa cambia, cosa non tocca mai. Le stesse parole al primo avvio e in Impostazioni.
+        void Promise(Panel p)
+        {
+            var all = new[] {
+                new[] { "\uE7B3", "Guardo", "I componenti, le impostazioni di Windows, i programmi aperti e i giochi installati. Resta tutto sul tuo PC." },
+                new[] { "\uE70F", "Cambio solo quello che scegli tu", "Impostazioni di Windows, della scheda video, di FiveM e Minecraft. Prima di ogni modifica salvo com'era." },
+                new[] { "\uE72E", "Non tocco mai", "Password, foto e documenti. Antivirus, antitrucchi, i processi di FiveM e i servizi che i server controllano. Non entro mai in un gioco aperto." },
+                new[] { "\uE7A7", "Si torna indietro", "Le impostazioni che cambio sono in Altro, Cronologia, e si annullano da lì. OkCapo si toglie da Impostazioni. Solo i file inutili che scegli di cancellare non tornano." } };
+            foreach (var x in all) { var g = new Grid { Margin = Gap(0, 0, 0, 16) }; g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) }); g.ColumnDefinitions.Add(new ColumnDefinition()); var ic = Icon(x[0], 20, "Now"); ic.HorizontalAlignment = HorizontalAlignment.Left; ic.VerticalAlignment = VerticalAlignment.Top; ic.Margin = Gap(0, 3, 0, 0); g.Children.Add(ic); var s = new StackPanel(); s.Children.Add(T(x[1], 16, "Text", true)); s.Children.Add(T(x[2], 14.5, "OnBand", false)); Grid.SetColumn(s, 1); g.Children.Add(s); p.Children.Add(g); }
+        }
+    }
+}

@@ -139,6 +139,8 @@ namespace OkCapoApp
             if (string.IsNullOrEmpty(id)) return null;
             if (id == FiveM.Id) return FiveM.Graphics();
             if (id.StartsWith("gioco|", StringComparison.Ordinal)) return GameFile.Find(id);
+            if (id.StartsWith("nvidia|", StringComparison.Ordinal)) return Drs.Find(id);
+            if (id.StartsWith("scheda-forte|", StringComparison.Ordinal)) return Force.Find(id);
             if (id.StartsWith("avvio|", StringComparison.Ordinal)) { var s = StartupItem.Find(id); return s == null ? null : s.AsMod(); }
             if (id.StartsWith("schermo|", StringComparison.Ordinal)) { var s = Displays.All().FirstOrDefault(x => "schermo|" + x.Key == id); return s == null ? null : Displays.AsMod(s); }
             return All().Concat(Past()).FirstOrDefault(m => m.Id == id);

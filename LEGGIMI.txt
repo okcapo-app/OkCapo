@@ -45,6 +45,8 @@ NEI GIOCHI
 - "Impostazioni del gioco" legge come è impostato il gioco e ti dice cosa cambiare e perché. Per FiveM e
   Minecraft scegli tu tra più FPS, equilibrato e più bello: cambia tutto con un pulsante e si annulla.
   Gli altri giochi li legge soltanto, e le voci le cambi tu dal loro menu.
+- "Scheda video pronta": con NVIDIA accende due voci del suo Pannello di controllo, solo per quel gioco. Dà
+  immagini più regolari e meno ritardo, non tanti FPS in più. Parte spenta, la accendi tu e si annulla.
 - "Input lag" fa una stima del ritardo dei comandi con i numeri del tuo PC, prova il mouse in cinque
   secondi e ti dice cosa lo abbassa. È una stima: per misurarlo davvero serve uno strumento apposta.
 - "Mentre giochi" ti dice quali programmi aprono più processi e quali puoi far chiudere. Se vuoi li chiude
@@ -55,8 +57,12 @@ NEI GIOCHI
   (Valorant, LoL) non misura.
 - "Misura ogni partita da sola": Windows chiede la conferma una volta sola, poi mai più. Dà un permesso
   stretto, solo per vedere quale programma disegna immagini e quando. Se lo spegni, si toglie del tutto.
+- "Perché è sceso": dopo una partita misurata ti dice il motivo probabile del momento peggiore. Se nel PC
+  non c'era niente di strano, te lo dice.
 - Trova gli scatti: ti dice quando il gioco si è fermato e quale programma lavorava in quel momento.
   Se non c'entra nessuno te lo dice: di solito sono il gioco o il server.
+- Portatili: gioca con il suo caricatore attaccato. OkCapo ti avvisa se vai a batteria e ti dice dove si
+  trova la modalità Prestazioni della tua marca.
 - Mentre giochi puoi chiudere la finestra: OkCapo resta accesa vicino all'orologio, e alla fine ti dice
   com'è andata.
 - Non entra nei giochi e non cambia i loro file. Solo in Minecraft e FiveM può cambiare la grafica,

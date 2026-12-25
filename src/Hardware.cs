@@ -250,8 +250,21 @@ namespace OkCapoApp
         // Con NVIDIA lo dice il suo driver, con le altre Windows: niente pezzi di AMD o Intel caricati qui dentro.
         public static void Strain(out int full, out int hot)
         {
-            full = hot = -1; lock (once) { Ready(); if (way == 2) { try { Windows(out full, out hot); } catch (Exception) { full = hot = -1; } return; } if (way != 1) return; try { Mem m; if (nvmlDeviceGetMemoryInfo(card, out m) == 0 && m.Total > 0) full = (int)(m.Used * 100 / m.Total); ulong r; if (nvmlDeviceGetCurrentClocksThrottleReasons(card, out r) == 0) hot = (r & 0x60) != 0 ? 1 : 0; } catch (EntryPointNotFoundException) { } }
+            full = hot = -1; lock (once) { Ready(); if (way == 2) { try { Windows(out full, out hot); } catch (Exception) { full = hot = -1; } return; } if (way != 1) return; try { Mem m; if (nvmlDeviceGetMemoryInfo(card, out m) == 0 && m.Total > 0) full = (int)(m.Used * 100 / m.Total); ulong r; if (nvmlDeviceGetCurrentClocksThrottleReasons(card, out r) == 0) hot = (r & 0x60) != 0 ? 1 : 0; Tight = (r & 0x84) != 0 ? 1 : 0; } catch (EntryPointNotFoundException) { } }
         }
+        [StructLayout(LayoutKind.Sequential)] struct Bar1 { public ulong Total, Free, Used; }
+        [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int nvmlDeviceGetBAR1MemoryInfo(IntPtr h, out Bar1 m);
+        // La finestra della scheda NVIDIA verso il processore, in byte. 0 = non si sa.
+        public static long Bar() { lock (once) { Ready(); if (way != 1) return 0; try { Bar1 b; return nvmlDeviceGetBAR1MemoryInfo(card, out b) == 0 && b.Total < 1UL << 40 ? (long)b.Total : 0; } catch (EntryPointNotFoundException) { return 0; } } }
+        // Con quale scheda disegna il gioco: 1 = integrata, 0 = dedicata, -1 = non si sa. Conta solo se lavora davvero.
+        public static int Side(ICollection<int> game) { long id = Draws(Counters.Engines(), game); var c = id == 0 ? null : Chips().FirstOrDefault(x => x.Luid == id); return c == null ? -1 : c.Integrated ? 1 : 0; }
+        // La scheda che fa il grosso del disegno per questi programmi; 0 = nessuna lavora abbastanza.
+        internal static long Draws(IEnumerable<KeyValuePair<string, double>> engines, ICollection<int> game)
+        {
+            var top = engines.Select(e => new { M = Regex.Match(e.Key, @"^pid_(\d+)_luid_0x([0-9A-Fa-f]{8})_0x([0-9A-Fa-f]{8})_.*engtype_3D$", RegexOptions.IgnoreCase), e.Value }).Where(e => e.M.Success && game.Contains(int.Parse(e.M.Groups[1].Value, CultureInfo.InvariantCulture)))
+                .GroupBy(e => (long)(ulong.Parse(e.M.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture) << 32 | ulong.Parse(e.M.Groups[3].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture))).Select(g => new { g.Key, Sum = g.Sum(x => x.Value) }).OrderByDescending(g => g.Sum).FirstOrDefault(); return top == null || top.Sum < 15 ? 0 : top.Key;
+        }
+        public static volatile int Tight = -1; // 1 = la scheda e ferma al suo limite di corrente. Lo dice solo NVIDIA
         // La scheda da guardare: quella vera con piu memoria. Le integrate usano la memoria del PC, e li "piena" non vuol dire niente.
         class Main { public long Luid, Size; } static Main main; static DateTime sought;
         static Main Biggest()

@@ -35,7 +35,7 @@ namespace OkCapoApp
         }
     }
 
-    public static class Scanner
+    public static partial class Scanner
     {
         public const long JunkLimit = 1L << 30; // sotto un giga di avanzi non vale la pena dirlo
         static readonly CultureInfo It = CultureInfo.GetCultureInfo("it-IT");
@@ -59,8 +59,8 @@ namespace OkCapoApp
             var l = new List<Check>
             {
                 One(H, "processore", "Processore", Processor), One(H, "memoria", "Memoria", Memory), One(H, "velocita-memoria", "Velocità della memoria", MemorySpeed), One(H, "canali", "Banchi di memoria", Channels),
-                C(H, "scheda", "Scheda video", Cards), One(H, "slot", "Slot della scheda video", CardSlot), One(H, "freno-processore", "Freni del processore", CpuHeld), One(H, "driver-video", "Driver della scheda video", VideoDriver), One(H, "cavo-schermo", "Cavo dello schermo", ScreenCable), C(H, "schermi", "Fluidità degli schermi", Screens),
-                One(H, "disco-windows", "Disco di Windows", SystemDisk), C(H, "salute-dischi", "Salute dei dischi", DiskHealth), One(H, "spazio", "Spazio libero", Space), One(H, "batteria", "Batteria", BatteryWear), One(H, "temperature", "Temperature", Heat), C(H, "dispositivi", "Dispositivi collegati", DeviceTrouble),
+                C(H, "scheda", "Scheda video", Cards), One(H, "slot", "Slot della scheda video", CardSlot), One(H, "finestra-video", "Dialogo tra processore e scheda video", BigWindow), One(H, "freno-processore", "Freni del processore", CpuHeld), One(H, "velocita-vera", "Velocità vera del processore", RealSpeed), One(H, "driver-video", "Driver della scheda video", VideoDriver), One(H, "cavo-schermo", "Cavo dello schermo", ScreenCable), C(H, "schermi", "Fluidità degli schermi", Screens),
+                One(H, "disco-windows", "Disco di Windows", SystemDisk), C(H, "salute-dischi", "Salute dei dischi", DiskHealth), One(H, "spazio", "Spazio libero", Space), One(H, "batteria", "Batteria", BatteryWear), One(H, "portatile", "Corrente e modalità", LaptopReady), One(H, "temperature", "Temperature", Heat), C(H, "dispositivi", "Dispositivi collegati", DeviceTrouble),
                 One(W, "versione", "Versione di Windows", WindowsVersion), One(W, "aggiornamenti", "Aggiornamenti", Pending), One(W, "riavvio", "Riavvio in sospeso", RebootPending), One(W, "acceso", "Ultimo riavvio", Uptime), One(W, "trim", "Manutenzione del disco SSD", Trim),
                 One(W, "avvio", "Programmi all'avvio", Startup), One(W, "pulizia", "File inutili", Junk), One(W, "pesanti", "Programmi pesanti", HeavyNow), One(W, "paging", "Memoria di riserva", PageFile), One(W, "servizi", "Pezzi di Windows spenti", Services),
                 One(S, "antivirus", "Antivirus", Antivirus), One(S, "firewall", "Firewall", Firewall), One(S, "uac", "Conferme di Windows", Uac), One(S, "avvio-protetto", "Avvio protetto", SecureBoot), One(S, "tpm", "Chip di sicurezza", TpmChip), One(S, "integrita", "Integrità della memoria", MemoryIntegrity),
@@ -171,6 +171,26 @@ namespace OkCapoApp
             string t = "Usa " + now + " corsie su " + can + "."; if (pc.Laptop) return Ok("Collegamento della scheda video", t + " Nei portatili lo decide chi li costruisce."); if (j == "pieno") return Ok("La scheda video è nello slot giusto", t);
             if (j == "meta") return Info("La scheda video usa metà delle corsie", t + " Nei giochi cambia poco. Se la scheda madre ha uno slot più vicino al processore, quello è il migliore.");
             return Advice(6, "La scheda video è in uno slot lento", t + " Può costare molti FPS e dare scatti.").How(new[] { "A PC spento e staccato dalla corrente, guarda in quale slot è montata.", "Va nello slot lungo più vicino al processore, spinta fino in fondo.", "Se è già lì, toglila e rimettila bene. Se non l'hai mai fatto, fatti aiutare." });
+        }
+        // Resizable BAR: se il PC lo permette ed e spento, si accende nel BIOS.
+        static Finding BigWindow(Pc pc)
+        {
+            const string name = "Dialogo tra processore e scheda video"; var c = pc.Cards.FirstOrDefault(x => !x.Integrated && !x.Basic); if (c == null || pc.Virtual) return Info("Nessuna scheda video dedicata", "Qui Resizable BAR non serve."); return WindowSays(name, Force.Window(c.Device, c.Name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0), Force.Fits(pc.Cpu, Force.CpuId, c.Name), pc.Laptop, Safety.Uefi, c.Name);
+        }
+        internal static Finding WindowSays(string name, long size, bool fits, bool laptop, bool uefi, string card)
+        {
+            if (size <= 0) return Unknown(name, "Windows non me lo dice."); if (size > 300L << 20) return Ok("Processore e scheda video si parlano al meglio", "Resizable BAR è acceso.");
+            if (!fits) return Info("Resizable BAR non è acceso", "Non risulta previsto per questo processore con questa scheda video: va bene così."); if (laptop || !uefi) return Info("Resizable BAR è spento", laptop ? "Nei portatili lo decide chi li costruisce. Di solito cambia poco." : "Per accenderlo il PC dovrebbe avviarsi in modo diverso, e si rischia che non parta più: lascialo così.");
+            return Advice(card.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0 ? 6 : 2, "Resizable BAR è spento", card.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0 ? "Con le schede Intel Arc conta molto: senza, i giochi vanno più piano." : "Il processore vede la memoria della scheda video un pezzetto alla volta. Accenderlo dà qualche FPS in alcuni giochi, niente in altri.").How("Nel BIOS cerca “Above 4G Decoding” e mettilo su “Enabled”.", "Poi cerca “Re-Size BAR Support” e mettilo su “Auto” o “Enabled”.", "Se non trovi queste voci lascia tutto com'è: forse serve un BIOS più nuovo, e aggiornarlo non vale il rischio solo per questo.", "Se dopo il PC non mostra niente, spegnilo e rimetti le voci come prima.").Go(Bios.Link, "Riavvia nel BIOS");
+        }
+        // Si misura: un processore sano, con un lavoro solo, supera sempre la sua velocita di base.
+        static Finding RealSpeed(Pc pc) { if (pc.Virtual) return Info("Velocità non misurata", "Questo è un PC virtuale."); double real = Force.Ghz(), rated = Force.Rated(); if (Force.Judge(real, rated, pc.Cpu).Length > 0) { Thread.Sleep(1500); real = Math.Max(real, Force.Ghz()); } return SpeedSays(real, rated, pc.Cpu, pc.Laptop); } // prima di dare un allarme si misura due volte
+        internal static Finding SpeedSays(double real, double rated, string cpu, bool laptop)
+        {
+            string j = Force.Judge(real, rated, cpu); if (j == "?") return Unknown("Velocità vera del processore", "Non sono riuscito a misurarla."); string g = real.ToString("0.0", It), b = rated.ToString("0.0", It);
+            if (j == "") return Ok("Il processore arriva a " + g + " GHz", "Misurati adesso con un lavoro vero. Di base ne ha " + b + ".");
+            string first = laptop ? "Attacca la corrente e nelle impostazioni di Windows scegli “Prestazioni migliori”. Se il portatile ha un tasto o un programma per la modalità, togli “Silenzioso”." : "In Migliora accendi “Massime prestazioni quando è attaccato alla corrente”, poi ricontrolla.";
+            return Advice(j == "piano" ? 6 : 5, j == "piano" ? "Il processore va più piano del dovuto" : "Il processore non accelera", "L'ho misurato: fa " + g + " GHz e di base ne ha " + b + ". " + (j == "piano" ? "Di solito è il caldo, la batteria o un limite acceso." : "Quando un gioco lo spinge dovrebbe superarla: l'accelerazione sembra spenta, e nei giochi si sente.")).How(first, "Chiudi i programmi pesanti e rifai il controllo: se stavano lavorando, la misura era falsa.", laptop ? "Se non cambia, pulisci ventole e prese d'aria." : "Se non cambia, nel BIOS cerca “Core Performance Boost” (AMD) o “Turbo Boost” (Intel): deve essere “Auto” o “Enabled”.");
         }
         // Windows annota quando la scheda madre taglia la velocita del processore: calore o alimentazione.
         static Finding CpuHeld(Pc pc)

@@ -95,17 +95,17 @@ namespace OkCapoApp
     // L'andamento degli FPS durante una partita: pochi numeri, solo dell'ultima, per disegnare la linea.
     public class Trail
     {
-        public double Seconds, Worst, WorstAt; public List<double> Fps = new List<double>();
+        public double Seconds, Worst, WorstAt; public List<double> Fps = new List<double>(); public List<Drop> Drops = new List<Drop>();
         const int Points = 150;
         public static Trail From(IList<double[]> seconds) // ogni voce: durata in secondi, immagini
         {
             var t = new Trail { Seconds = seconds.Sum(x => x[0]) }; if (t.Seconds < 60) return null; double step = Math.Max(1, t.Seconds / Points), time = 0, frames = 0;
             double at = 0; t.Worst = double.MaxValue; foreach (var x in seconds) { if (x[0] > 0.2 && x[1] / x[0] < t.Worst) { t.Worst = x[1] / x[0]; t.WorstAt = at + x[0] / 2; } at += x[0]; } // il secondo peggiore resta vero anche se la linea è una media
             foreach (var x in seconds) { time += x[0]; frames += x[1]; if (time >= step) { t.Fps.Add(frames / time); time = frames = 0; } }
-            return t.Fps.Count < 10 ? null : t;
+            if (t.Fps.Count < 10) return null; t.Drops = Drop.Find(seconds); return t;
         }
         public void Save(string game) { Store.SetPref("andamento|" + game, Seconds.ToString("0", CultureInfo.InvariantCulture) + ";" + string.Join(" ", Fps.Select(x => x.ToString("0", CultureInfo.InvariantCulture)).ToArray()) + ";" + Worst.ToString("0", CultureInfo.InvariantCulture) + " " + WorstAt.ToString("0", CultureInfo.InvariantCulture)); }
-        public static void Forget(string game) { Store.SetPref("andamento|" + game, null); }
+        public static void Forget(string game) { Store.SetPref("andamento|" + game, null); Store.SetPref("cali|" + game, null); }
         public static Trail Load(string game)
         {
             var p = Store.Pref("andamento|" + game, "").Split(';'); double s, v; if (p.Length != 3 || !double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out s)) return null;

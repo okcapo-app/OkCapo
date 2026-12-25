@@ -339,7 +339,7 @@ namespace OkCapoApp
         {
             who.Child = null; var fresh = Fresh(); var nick = Profile.Nick; if (nick.Length == 0) return; var col = new StackPanel { Margin = Gap(0, 8, 0, 8) }; var face = Icon("\uE77B", 21, "Muted"); face.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(face); col.Children.Add(new TextBlock { Text = nick, FontSize = 14, Foreground = B("Muted"), Margin = Gap(0, 7, 0, 0), MaxWidth = 76, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }); var b = Btn("", "Riga", () => Go("impostazioni")); b.Padding = Gap(2, 0, 2, 0); b.Content = col; b.HorizontalContentAlignment = HorizontalAlignment.Center; AutomationProperties.SetName(b, nick + ", apri le Impostazioni"); if (fresh == null) { who.Child = b; return; } var two = new StackPanel(); two.Children.Add(fresh); two.Children.Add(b); who.Child = two;
         }
-        StackPanel WelcomeStep(string over, string title, string text)
+        StackPanel WelcomeStep(string over, string title, string text) // over = il passo
         {
             shell.Visibility = Visibility.Hidden; welcome.Visibility = Visibility.Visible; var p = new StackPanel();
             if (over != null) { var o = T(over, 14, "Muted", false); o.Margin = Gap(0, 0, 0, 6); p.Children.Add(o); }
@@ -402,6 +402,7 @@ namespace OkCapoApp
         }
 
         // Tre domande: servono a scegliere cosa proporre, e a non proporre cose che danno fastidio.
+        bool? wantsOn, wantsNews; // le due spunte dell'ultimo passo, finche non si preme "Ho capito"
         async void Questions(int step)
         {
             if (step == 1 && !Profile.Gamer) step = 2;
@@ -418,17 +419,24 @@ namespace OkCapoApp
                 p = WelcomeStep("Domanda 2 di 3", "A cosa giochi?", games.Count > 0 ? "Questi li ho trovati sul PC. Tocca quelli che usi davvero." : "Non ho trovato giochi installati. Dimmi che genere ti piace.");
                 var opts = games.Take(10).Select(x => Tuple.Create(x.Id, x.Title)).Concat(new[] { Tuple.Create("sparatutto", "Sparatutto veloci"), Tuple.Create("altro", "Altri giochi") }).ToArray();
                 var had = Profile.Plays; if (had.Count == 0 && games.Count <= 4) had = new HashSet<string>(games.Select(x => x.Id));
-                var g = Choices(p, 2, opts, had, false); Next(p, () => Questions(0), "Avanti", () => { Profile.Plays = g(); Questions(2); });
+                var g = Choices(p, 2, opts, had, false); Next(p, () => { Profile.Plays = g(); Questions(0); }, "Avanti", () => { Profile.Plays = g(); Questions(2); });
             }
-            else
+            else if (step == 2)
             {
                 var p = WelcomeStep("Domanda 3 di 3", "Cosa vorresti di più?", "Scegline quante vuoi.");
                 var all = new[] { Tuple.Create("fps", "Più FPS nei giochi"), Tuple.Create("comandi", "Comandi più pronti"), Tuple.Create("avvio", "Accensione più veloce"), Tuple.Create("spazio", "Più spazio libero"), Tuple.Create("pubblicita", "Meno pubblicità in Windows"), Tuple.Create("silenzio", "PC più silenzioso e fresco") };
                 var opts = all.Where(x => Profile.Gamer || x.Item1 != "fps" && x.Item1 != "comandi").ToArray(); var had = Profile.Wants;
                 var g = Choices(p, 2, opts, had, false);
-                var always = new CheckBox { Style = S("Tick"), Content = "Accendi OkCapo col PC, senza finestra: prepara i giochi da sola", IsChecked = Guard.Wish != "no", Margin = Gap(0, 22, 0, 0) }; p.Children.Add(always);
-                var tell = new CheckBox { Style = S("Tick"), Content = "Avvisami quando esce una versione nuova (guardo una volta al giorno)", IsChecked = Latest.Wish != "no", Margin = Gap(0, 12, 0, 0) }; p.Children.Add(tell);
-                Next(p, () => Questions(Profile.Gamer ? 1 : 0), "Controlla il mio PC", async () => { Latest.Wish = tell.IsChecked == true ? "si" : "no"; bool stay = always.IsChecked == true; if (!stay && Guard.Enabled) await Task.Run(() => Guard.Disable()); Guard.Wish = stay ? "vuole" : "no"; Profile.Wants = g(); Profile.Finished = true; Store.Log("Profilo pronto"); StartCounting(); Inside(true); });
+                Next(p, () => { Profile.Wants = g(); Questions(Profile.Gamer ? 1 : 0); }, "Avanti", () => { Profile.Wants = g(); Questions(3); });
+            }
+            else
+            {
+                // Prima di toccare qualcosa si dice cosa si tocca. Le due cose che OkCapo fa da sola si scelgono qui.
+                var p = WelcomeStep("Prima di cominciare", "Cosa tocco e cosa no", null); var said = new StackPanel { Margin = Gap(0, 22, 0, 0) }; p.Children.Add(said); Promise(said);
+                string onSays = (Installer.IsInstalled ? "Accendi OkCapo col PC" : "Installa OkCapo e accendila col PC") + ", senza finestre. Quando apri un gioco rallenta gli altri programmi, e alla fine li rimette normali.";
+                var always = new CheckBox { Style = S("Tick"), Content = T(onSays, 15, "Text", false), IsChecked = wantsOn ?? Guard.Wish != "no", Margin = Gap(0, 8, 0, 0) }; AutomationProperties.SetName(always, onSays); p.Children.Add(always);
+                var tell = new CheckBox { Style = S("Tick"), Content = T("Avvisami quando esce una versione nuova. Guardo una volta al giorno.", 15, "Text", false), IsChecked = wantsNews ?? Latest.Wish != "no", Margin = Gap(0, 12, 0, 0) }; AutomationProperties.SetName(tell, "Avvisami quando esce una versione nuova. Guardo una volta al giorno."); p.Children.Add(tell);
+                Next(p, () => { wantsOn = always.IsChecked == true; wantsNews = tell.IsChecked == true; Questions(2); }, "Ho capito, controlla il PC", async () => { wantsOn = wantsNews = null; Latest.Wish = tell.IsChecked == true ? "si" : "no"; bool stay = always.IsChecked == true; if (stay && !Turbo.Auto && !Turbo.AutoUnset) Turbo.Auto = true; if (!stay && Guard.Enabled) await Task.Run(() => Guard.Disable()); Guard.Wish = stay ? "vuole" : "no"; Profile.Finished = true; Store.Log("Profilo pronto"); StartCounting(); Inside(true); });
             }
         }
         Func<HashSet<string>> Choices(Panel p, int columns, Tuple<string, string>[] opts, HashSet<string> chosen, bool one)

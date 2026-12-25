@@ -97,7 +97,7 @@ namespace OkCapoApp
             if (!Profile.Exists) { Profile.Create("Prova", "prova-di-oggi", true); Profile.Use = "gioco"; Profile.Wants = new HashSet<string> { "fps", "avvio", "spazio" }; Profile.Plays = new HashSet<string> { "fivem" }; Profile.Finished = true; }
             if (only == "finto") { Inside(false); await Quiet(); await Fake(f); return; }
             if (only == "colori") { Inside(false); await Quiet(); await Colours(f); return; }
-            if (only == "nuovo") { await News(f); return; } if (only == "versione") { await Newest(f); return; }
+            if (only == "nuovo") { await News(f); return; } if (only == "versione") { await Newest(f); return; } if (only == "potenza") { await Strength(f); return; }
             if (only == "bios") { await BiosTour(f); return; } if (only == "partita") { await PlayTour(f); return; }
             if (only == "schermi" || only == "fermate" || only == "piano") { await Window(f, only); return; }
             if (only == "icona") { Icon_(f); return; }

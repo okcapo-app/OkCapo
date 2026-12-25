@@ -15,7 +15,7 @@ namespace OkCapoApp
     // Il testimone: una volta al secondo guarda chi usa processore, disco e memoria. Non entra nel gioco: legge l'elenco di Windows, come Gestione attivita.
     public class Witness : IDisposable
     {
-        public class Shot { public DateTime At; public double Span = 1; public Dictionary<string, double> Cpu = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase); public long GameRead, Faults, Free, OtherIo; public string Other = ""; public bool Front = true; public double Limit = 1; }
+        public class Shot { public DateTime At; public double Span = 1; public Dictionary<string, double> Cpu = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase); public long GameRead, Faults, Free, OtherIo; public double Wait, Pages; public string Other = ""; public bool Front = true; public double Limit = 1; }
         readonly List<Shot> shots = new List<Shot>(); Thread t; volatile bool closed; long total;
         public Func<ICollection<int>> Game = () => new int[0]; public Func<int> Front = () => Hush.Front();
         [StructLayout(LayoutKind.Sequential)] struct Core { public uint Number, Max, Now, Limit, MaxIdle, Idle; }
@@ -27,9 +27,9 @@ namespace OkCapoApp
         void Look()
         {
             Dictionary<long, Busy.One> a = null; long at = 0; int me = Process.GetCurrentProcess().Id;
-            while (!closed)
+            using (var pulse = new Pulse()) while (!closed)
             {
-                try { long now = Stopwatch.GetTimestamp(); var b = Busy.Photo(); if (a != null) Add(Compare(a, b, (now - at) / (double)Stopwatch.Frequency, Game(), me, Front())); a = b; at = now; } catch (Exception) { a = null; }
+                try { long now = Stopwatch.GetTimestamp(); var b = Busy.Photo(); if (a != null) { var s = Compare(a, b, (now - at) / (double)Stopwatch.Frequency, Game(), me, Front()); if (s != null) pulse.Read(s); Add(s); } a = b; at = now; } catch (Exception) { a = null; }
                 for (int i = 0; i < 10 && !closed; i++) Thread.Sleep(100);
             }
         }
@@ -92,6 +92,22 @@ namespace OkCapoApp
                 var top = near[i].SelectMany(k => signs[k]).Where(x => guilty.Contains(x.Key)).OrderByDescending(x => x.Value).Select(x => x.Key).FirstOrDefault(); if (top != null) list[i].Cause = top;
             }
         }
+        // Un calo solo: cosa c'era di diverso dal solito in quei secondi. E un indizio, non una prova: chi lo mostra scrive "probabile".
+        public void Explain(List<Drop> list)
+        {
+            List<Shot> all; lock (shots) all = shots.ToList(); foreach (var d in list) d.Cause = d.At < 180 ? "inizio" : "gioco"; if (all.Count < 20) { foreach (var d in list) d.Cause = ""; return; } if (total == 0) { long f; Native.Memory(out total, out f); }
+            var signs = Signs(all); double slow = Math.Max(0.05, Middle(all.Select(s => s.Wait)) * 3), least = Math.Max(500L << 20, total / 25), usual = Middle(all.Select(s => s.Limit));
+            foreach (var d in list)
+            {
+                DateTime from = d.When.AddSeconds(-d.Span - 1.2), to = d.When.AddSeconds(0.3); var near = Enumerable.Range(0, all.Count).Where(k => all[k].At >= from && all[k].At.AddSeconds(-all[k].Span) <= to).ToList(); if (near.Count == 0) { d.Cause = ""; continue; }
+                if (all.Any(s => !s.Front && s.At >= from.AddSeconds(-3) && s.At.AddSeconds(-s.Span) <= to)) { d.Cause = "fuori"; continue; }
+                var here = near.Select(k => all[k]).ToList(); double free = here.Min(s => (double)s.Free); if (free < least && (here.Max(s => s.Pages) >= 300 || here.Max(s => s.Faults) >= 200)) { d.Cause = "memoria"; d.Much = free / 1048576; continue; }
+                double lim = here.Min(s => s.Limit); if (lim < 0.85 && lim < usual - 0.05) { d.Cause = "freno"; d.Much = lim * 100; continue; }
+                var top = near.SelectMany(k => signs[k].Where(x => x.Key.StartsWith("programma:")).Select(x => new { x.Key, Cpu = all[k].Cpu[x.Key.Substring(10)] })).OrderByDescending(x => x.Cpu).FirstOrDefault(); if (top != null) { d.Cause = top.Key; d.Much = top.Cpu; continue; }
+                var disk = near.SelectMany(k => signs[k]).Where(x => x.Key.StartsWith("disco:")).Select(x => x.Key).FirstOrDefault(); if (disk != null) { d.Cause = disk; continue; }
+                if (here.Max(s => s.Wait) >= slow) { d.Cause = "lento"; continue; } if (d.Cause == "gioco" && near.Any(k => signs[k].ContainsKey("carica"))) d.Cause = "carica";
+            }
+        }
         // Guai che durano: processore tenuto a freno, memoria del PC finita. Come per la scheda video, contano solo se durano.
         public string Trouble { get { lock (shots) { var l = shots.Where(s => s.Front).ToList(); if (l.Count < 30) return ""; if (l.Count(s => s.Limit < 0.85) > l.Count * 0.3) return "freno-processore"; if (total == 0) { long f; Native.Memory(out total, out f); } return l.Select(s => s.Free).OrderBy(x => x).ElementAt(l.Count / 2) < Math.Max(500L << 20, total / 25) ? "ram" : ""; } } }
         public int Count { get { lock (shots) return shots.Count; } }
@@ -135,8 +151,11 @@ namespace OkCapoApp
             get
             {
                 if (All.Count == 0) return null; var c = Causes[0].Key; bool sure = Causes[0].Value * 2 >= All.Count; string maybe = sure ? "" : " Le cause però sono miste.";
-                if (c == "programma:l'antivirus") return new[] { "Spesso c'era l'antivirus", "Non spegnerlo. Lascialo finire prima di giocare, e non scaricare o installare niente mentre giochi." + maybe };
+                if (c == "programma:l'antivirus" || c == "disco:l'antivirus") return new[] { "Spesso c'era l'antivirus", "Non spegnerlo. Lascialo finire prima di giocare, e non scaricare o installare niente mentre giochi." + maybe };
                 if (c == "programma:Windows") return new[] { "Spesso lavorava Windows", "Può essere un aggiornamento o un driver. Lascialo finire e riavvia il PC prima di giocare." + maybe };
+                if (c == "disco:Windows") return new[] { "Windows occupava il disco", "Può essere un aggiornamento. Lascialo finire e riavvia il PC prima di giocare." + maybe };
+                bool named = c.StartsWith("programma:") || c.StartsWith("disco:"); if (named && Hush.Keeps(Who(c))) return new[] { "Spesso lavorava " + Who(c), "Non chiuderlo: serve al PC o al gioco. Se succede sempre, guarda se c'è un suo aggiornamento." + maybe };
+                if (named && Drop.Shop(Who(c))) return new[] { "Spesso lavorava " + Who(c), "Guarda se stava scaricando o aggiornando qualcosa, e mettilo in pausa mentre giochi." + maybe };
                 if (c.StartsWith("programma:")) return new[] { "Prova a chiudere " + Who(c), "Si è messo a lavorare proprio quando il gioco scattava. Chiudilo prima della prossima partita e guarda se gli scatti calano." + maybe };
                 if (c.StartsWith("disco:")) return new[] { Who(c) + " occupava il disco", "Fermalo mentre giochi: scaricamenti, copie e aggiornamenti fanno aspettare il gioco." + maybe };
                 if (c == "memoria") return new[] { "La memoria del PC era finita", "Windows usava il disco al suo posto, che è molto più lento. Chiudi i programmi che ne occupano di più, soprattutto il browser." + maybe };
@@ -166,6 +185,31 @@ namespace OkCapoApp
         [StructLayout(LayoutKind.Sequential)] struct Key { public Guid Id; public uint Pid; }
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_DevNode_PropertyW(uint node, ref Key key, out uint type, byte[] buf, ref int size, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_First_Log_Conf(out IntPtr conf, uint node, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Free_Log_Conf_Handle(IntPtr conf);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Next_Res_Des(out IntPtr next, IntPtr now, uint kind, out uint found, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Free_Res_Des_Handle(IntPtr d);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Res_Des_Data(IntPtr d, byte[] buf, uint size, uint flags);
+        // La finestra di memoria piu grande assegnata a questo dispositivo, in byte: gli stessi numeri di Gestione dispositivi, Risorse. 0 = non si sa.
+        // Oltre i 4 GB Windows la tiene in un elenco a parte (tipo 7): si guardano tutti e due.
+        public static long Widest(string device)
+        {
+            uint node; IntPtr conf; long best = 0; if (string.IsNullOrEmpty(device) || CM_Locate_DevNodeW(out node, device, 0) != 0 || CM_Get_First_Log_Conf(out conf, node, 2) != 0) return 0;
+            try
+            {
+                foreach (uint kind in new uint[] { 1, 7 })
+                {
+                    IntPtr at = conf, next; uint found; int turn = 0;
+                    while (turn++ < 32 && CM_Get_Next_Res_Des(out next, at, kind, out found, 0) == 0)
+                    {
+                        if (at != conf) CM_Free_Res_Des_Handle(at); at = next; var b = new byte[512]; if (CM_Get_Res_Des_Data(at, b, 512, 0) != 0) continue; ulong from = BitConverter.ToUInt64(b, 8), to = BitConverter.ToUInt64(b, 16); if (to > from && to - from < 1UL << 40) best = Math.Max(best, (long)(to - from + 1));
+                    }
+                    if (at != conf) CM_Free_Res_Des_Handle(at);
+                }
+            }
+            finally { CM_Free_Log_Conf_Handle(conf); }
+            return best < 200L << 20 ? 0 : best; // sotto i 200 MB non e la memoria della scheda: meglio dire che non si sa
+        }
         static int Ask(uint node, uint pid) { var k = new Key { Id = new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), Pid = pid }; uint type; var b = new byte[16]; int size = 16; return CM_Get_DevNode_PropertyW(node, ref k, out type, b, ref size, 0) == 0 && size >= 4 ? BitConverter.ToInt32(b, 0) : 0; }
         // now = corsie usate, can = corsie che la scheda sa usare. 0 = non si sa.
         public static void Read(string device, out int now, out int can) { now = can = 0; uint n; if (string.IsNullOrEmpty(device) || CM_Locate_DevNodeW(out n, device, 0) != 0) return; now = Ask(n, 10); can = Ask(n, 12); }

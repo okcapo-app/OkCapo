@@ -22,7 +22,7 @@ namespace OkCapoApp
         TextBlock thiefTitle, thiefInfo; int looks; bool guarded; List<string> thieves = new List<string>();
         static bool Quieter { get { return Store.Pref("silenzio-giochi", "si") == "si"; } set { Store.SetPref("silenzio-giochi", value ? "si" : "no"); } }
         // I controlli che cambiano davvero i giochi.
-        static readonly string[] Levers = { "velocita-memoria", "canali", "slot", "freno-processore", "schermi", "cavo-schermo", "driver-video", "temperature", "pesanti", "avvio", "giochi-disco", "mod-energia", "mod-finestra", "mod-modalita-gioco", "mod-registrazione" };
+        static readonly string[] Levers = { "velocita-memoria", "canali", "slot", "finestra-video", "freno-processore", "velocita-vera", "schermi", "cavo-schermo", "driver-video", "temperature", "pesanti", "avvio", "giochi-disco", "mod-energia", "mod-finestra", "mod-modalita-gioco", "mod-registrazione" };
 
         // "Mentre giochi": quali programmi si chiudono, chi resta in silenzio, cosa si misura.
         async void Ready()
@@ -115,11 +115,11 @@ namespace OkCapoApp
             thieves = all.Where(b => bare(b.Name).StartsWith("MsMpEng", StringComparison.OrdinalIgnoreCase) || !System_.IsMatch(bare(b.Name))).Select(b => (bare(b.Name).StartsWith("MsMpEng", StringComparison.OrdinalIgnoreCase) ? "l'antivirus" : bare(b.Name)) + " (" + b.Cpu.ToString("0", It) + "% del processore)").ToList(); Thief();
             if (thieves.Count > 0 && current != null) Store.SetPref("ladro|" + current.Id, thieves[0]);
         }
-        void Last(Panel p, Game g, List<FpsResult> past)
+        void Last(Panel p, Game g, List<FpsResult> past, string card)
         {
             var c = Card(p, "I tuoi FPS"); var x = past[past.Count - 1]; string when = x.When.Date == DateTime.Today ? "oggi alle " + x.When.ToString("HH:mm", It) : x.When.ToString("d MMMM", It);
             Row(c, x.Average.ToString("0", It) + " FPS di media, " + x.Low.ToString("0", It) + " nei momenti peggiori", "Partita di " + when + ", " + Math.Max(1, Math.Round(x.Seconds / 60)).ToString("0", It) + " minuti misurati, " + (x.Boost ? "con il PC preparato." : "senza preparare il PC.") + (x.Seconds < 480 ? " È una misura breve: nei primi minuti ci sono i caricamenti, che abbassano i momenti peggiori." : ""), null);
-            Row(c, Brake.Title(x.State), Brake.Advice(x.State) + (x.Card >= 0 ? " Scheda video al " + x.Card + "%." : ""), null);
+            Row(c, Brake.Title(x.State), Brake.Advice(x.State) + (x.Card >= 0 ? " Scheda video al " + x.Card + "%." : ""), g != null && (x.State == "processore" || x.State == "scheda" || x.State == "limite") ? Btn("Cosa cambiare", "Ghost", () => Go("dentro")) : null); if (x.State == "scheda" && g != null) TuningRow(c, g.Id, card);
             if (!string.IsNullOrEmpty(x.Trouble)) Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(x.Trouble), Brake.TroubleAdvice(x.Trouble), null);
             var jerk = g == null ? null : StutterReport.Load(g.Id); if (jerk != null) { Row(c, jerk.All.Count == 0 ? Icon("\uE73E", 18, "Good") : Icon("\uE7BA", 18, "Warn"), jerk.Title, jerk.Detail, null); var tip = jerk.Advice; if (tip != null) Row(c, tip[0], tip[1], null); }
             var buy = Recipe.Upgrade(past); if (buy != null) Row(c, buy[0], buy[1], null);
@@ -185,7 +185,7 @@ namespace OkCapoApp
                 if (pids.Count > 0) { gameSeen = true; missed = 0; }
                 else if (gameSeen && ++missed >= 3) { missed = 0; bool timed = meter != null; var r = await StopPlaying(); // tre sguardi a vuoto: alcuni giochi si riaprono da soli
                     var jerks = r == null ? null : StutterReport.Load(g.Id); FinishNear(r == null ? g.Title + " è chiuso: tutto è tornato normale." : g.Title + ": " + r.Average.ToString("0", It) + " FPS di media. " + (jerks == null ? "" : jerks.Title + ". ") + "Tocca qui per i dettagli."); if (Here == "gioca") Go("gioca"); Say(g.Title + " è chiuso: tutto è tornato normale." + (r != null ? " " + r.Average.ToString("0", It) + " FPS di media, " + r.Low.ToString("0", It) + " nei momenti peggiori." : timed ? " La partita è durata troppo poco per misurarla." : ""), true); return; }
-                var b = brake; bool look = meter != null && meter.Counts && gamePids.Contains(Hush.Front()); await Task.Run(() => { if (boosted) Turbo.Refresh(gamePids); if (look && b != null) b.Look(); }); await LookForThieves();
+                var b = brake; bool look = meter != null && meter.Counts && gamePids.Contains(Hush.Front()); await Task.Run(() => { if (boosted) Turbo.Refresh(gamePids); if (look && b != null) b.Look(); Force.Watch(g, gamePids); }); await LookForThieves();
             }
             catch (Exception e) { Plain(e); }
             finally { watching = false; }
