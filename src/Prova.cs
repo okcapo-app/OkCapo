@@ -26,7 +26,7 @@ namespace OkCapoApp
             {
                 if (a[0] == "--prova-scansione") { Scan(a[1]); return 0; }
                 if (a[0] == "--prova-foto") { new Photos().Take(a[1], a.Length > 2 ? a[2] : ""); return 0; }
-                if (a[0] == "--prova-modifiche") return Changes(a[1]);
+                if (a[0] == "--prova-modifiche") return Changes(a[1]); if (a[0] == "--prova-installa" || a[0] == "--prova-rinnovo" || a[0] == "--prova-dopo") return RenewTrial.Live(a);
                 if (a[0] == "--prova-apri")
                 {
                     // Lo stesso percorso del doppio clic, ma lontano dallo schermo e per pochi secondi.
@@ -97,7 +97,7 @@ namespace OkCapoApp
             if (!Profile.Exists) { Profile.Create("Prova", "prova-di-oggi", true); Profile.Use = "gioco"; Profile.Wants = new HashSet<string> { "fps", "avvio", "spazio" }; Profile.Plays = new HashSet<string> { "fivem" }; Profile.Finished = true; }
             if (only == "finto") { Inside(false); await Quiet(); await Fake(f); return; }
             if (only == "colori") { Inside(false); await Quiet(); await Colours(f); return; }
-            if (only == "nuovo") { await News(f); return; } if (only == "versione") { await Newest(f); return; } if (only == "potenza") { await Strength(f); return; } if (only == "chiusure") { await Rounds(f); return; } if (only == "cura") { await Cures(f); return; }
+            if (only == "nuovo") { await News(f); return; } if (only == "rinnovo") { await Renewal(f); return; } if (only == "giochi") { Inside(false); await Quiet(); await Shelf(f); return; } if (only == "versione") { await Newest(f); return; } if (only == "potenza") { await Strength(f); return; } if (only == "chiusure") { await Rounds(f); return; } if (only == "cura") { await Cures(f); return; }
             if (only == "bios") { await BiosTour(f); return; } if (only == "partita") { await PlayTour(f); return; }
             if (only == "schermi" || only == "fermate" || only == "piano") { await Window(f, only); return; }
             if (only == "icona") { Icon_(f); return; }

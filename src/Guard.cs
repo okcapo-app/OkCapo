@@ -19,7 +19,11 @@ namespace OkCapoApp
     public static class Guard
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", Name = "OkCapo Guardiano";
+#if PROVA
+        const string Alive = @"Local\OkCapoGuardianoProva", StopName = @"Local\OkCapoGuardianoFermoProva"; // le prove non fermano quello vero
+#else
         const string Alive = @"Local\OkCapoGuardiano", StopName = @"Local\OkCapoGuardianoFermo";
+#endif
         static string Command { get { return "\"" + Installer.Exe + "\" --guardiano"; } }
 
         public static bool Enabled

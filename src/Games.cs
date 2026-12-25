@@ -155,17 +155,20 @@ namespace OkCapoApp
     // Un gioco installato: dove sta, come si avvia, come si capisce se e aperto.
     public class Game
     {
-        public string Id, Title, Source, Folder, Launch, Args, Last = ""; // Last = ultima partita segnata dal negozio, anno-mese-giorno-ora
+        public string Id, Title, Source, Folder, Launch, Args, Pack, Last = ""; // Last = ultima partita segnata dal negozio, anno-mese-giorno-ora
         // Un gioco Riot anche se preso da Epic: il negozio resta Epic, ma non si guarda e non si misura.
         public bool IsRiot { get { return Source == "Riot" || Source == "Epic Games" && Regex.IsMatch((Title ?? "").Replace(" ", ""), "^(VALORANT|LeagueofLegends|TeamfightTactics|LegendsofRuneterra|2XKO)", RegexOptions.IgnoreCase); } }
-        static readonly string[] NotGames = { "228980", "431960", "250820", "1070560", "1391110", "1493710", "1628350", "2180100", "2348590", "2805730", "3658110" };
-
+        // Un gioco di Xbox puo mostrarsi anche con il percorso dei programmi dello Store.
+        bool InPack(string path) { return Pack != null && path.IndexOf(@"\WindowsApps\" + Pack + "_", StringComparison.OrdinalIgnoreCase) >= 0; }
+        // GTA V aperto da FiveM e FiveM, non la storia normale.
+        bool ByFive { get { return Source != "FiveM" && (Title ?? "").StartsWith("Grand Theft Auto V", StringComparison.OrdinalIgnoreCase); } }
         public void Start() { using (Process.Start(new ProcessStartInfo(Launch, Args ?? "") { UseShellExecute = true, WorkingDirectory = File.Exists(Launch) ? Path.GetDirectoryName(Launch) : "" })) { } }
         public bool IsRunning { get { return Pids().Count > 0; } }
         // Questa finestra e il gioco?
         public bool Owns(int pid, string path)
         {
             if (Source == "FiveM") return PidsOf("fivem").Contains(pid); if (Source == "Roblox") return PidsOf("roblox").Contains(pid); if (Source == "Minecraft") return PidsOf("minecraft").Contains(pid);
+            if (ByFive && PidsOf("fivem").Contains(pid)) return false; if (InPack(path)) return true;
             return !string.IsNullOrEmpty(Folder) && path.StartsWith(Native.RealFolder(Folder).TrimEnd((char)92) + (char)92, StringComparison.OrdinalIgnoreCase);
         }
         // I pezzi del gioco aperti adesso. Si legge solo il nome e la cartella: nel gioco non si entra.
@@ -173,7 +176,7 @@ namespace OkCapoApp
         public HashSet<int> Pids()
         {
             if (Source == "FiveM") return PidsOf("fivem"); if (Source == "Roblox") return PidsOf("roblox"); if (Source == "Minecraft") return PidsOf("minecraft"); var l = new HashSet<int>(); if (string.IsNullOrEmpty(Folder)) return l;
-            var root = Native.RealFolder(Folder).TrimEnd('\\') + "\\"; foreach (var p in Process.GetProcesses()) using (p) { if (p.SessionId != Here) continue; var path = PathOf(p.Id); if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) l.Add(p.Id); } return l;
+            var root = Native.RealFolder(Folder).TrimEnd('\\') + "\\"; foreach (var p in Process.GetProcesses()) using (p) { if (p.SessionId != Here) continue; var path = PathOf(p.Id); if (path != null && (path.StartsWith(root, StringComparison.OrdinalIgnoreCase) || InPack(path))) l.Add(p.Id); } if (l.Count > 0 && ByFive) l.ExceptWith(PidsOf("fivem")); return l;
         }
         public static HashSet<int> PidsOf(string kind)
         {
@@ -210,8 +213,12 @@ namespace OkCapoApp
         public static List<Game> Recent() { var l = lately; if (l == null || unchecked((uint)(Environment.TickCount - latelyAt)) > 10000) { l = All(); latelyAt = Environment.TickCount; lately = l; } return l; }
         public static List<Game> All()
         {
-            var l = new List<Game>();
-            foreach (var find in new Func<IEnumerable<Game>>[] { Cfx, Steam, Epic, Riot, Roblox, Craft, Mine }) try { l.AddRange(find()); } catch (Exception) { }
+            var l = new List<Game>(); lock (Shops.Skipped) Shops.Skipped.Clear(); Func<string, string> flat = f => string.IsNullOrEmpty(f) ? "" : f.TrimEnd((char)92) + (char)92;
+            foreach (var find in new Func<IEnumerable<Game>>[] { Cfx, Shops.Steam, Epic, Riot, Roblox, Craft }) try { l.AddRange(find()); } catch (Exception) { }
+            // Lo stesso gioco preso da Steam o da Epic e spesso segnato anche da chi l'ha fatto: conta il primo.
+            foreach (var find in new Func<IEnumerable<Game>>[] { Shops.Xbox, Shops.Ubisoft, Shops.Ea, Shops.Blizzard, Shops.Gog, Shops.Rockstar }) try { foreach (var g in find()) if (!l.Any(x => flat(x.Folder).Length > 0 && (flat(g.Folder).StartsWith(flat(x.Folder), StringComparison.OrdinalIgnoreCase) || flat(x.Folder).StartsWith(flat(g.Folder), StringComparison.OrdinalIgnoreCase)))) l.Add(g); } catch (Exception) { }
+            // Aggiunto a mano quando OkCapo non lo trovava: adesso c'e gia, con la sua copertina.
+            try { foreach (var g in Mine()) if (!l.Any(x => (x.Source == "Steam" || x.Id.StartsWith("xbox:")) && flat(x.Folder).Length > 0 && g.Launch.StartsWith(flat(x.Folder), StringComparison.OrdinalIgnoreCase) && string.Equals(Art.MainExe(x.Folder), g.Launch, StringComparison.OrdinalIgnoreCase))) l.Add(g); } catch (Exception) { }
             return l.GroupBy(g => g.Id).Select(g => g.First()).OrderByDescending(g => { var mine = Store.Pref("giocato|" + g.Id, ""); return string.CompareOrdinal(mine, g.Last) >= 0 ? mine : g.Last; }, StringComparer.Ordinal).ThenBy(g => g.Source == "FiveM" ? 0 : 1).ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); // prima quelli giocati da poco
         }
         // Un pezzo di un gioco aperto o di una protezione, riconosciuto dal nome o dalla cartella. Java vale sempre come gioco: puo essere Minecraft che si sta aprendo.
@@ -241,27 +248,6 @@ namespace OkCapoApp
         static string Roaming { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
         static string[] PrismWorlds() { try { var d = Path.Combine(Roaming, @"PrismLauncher\instances"); return Directory.Exists(d) ? Directory.GetDirectories(d).Take(60).SelectMany(x => new[] { Path.Combine(x, @"minecraft\logs\latest.log"), Path.Combine(x, @".minecraft\logs\latest.log") }).ToArray() : new string[0]; } catch (Exception) { return new string[0]; } }
         static IEnumerable<Game> Cfx() { if (FiveM.Installed) yield return new Game { Last = Wrote(Path.Combine(Roaming, @"CitizenFX\fivem.cfg"), FiveM.SettingsPath, Path.Combine(Path.GetDirectoryName(FiveM.Exe), @"FiveM.app\logs")), Id = "fivem", Title = "FiveM", Source = "FiveM", Folder = Path.GetDirectoryName(FiveM.Exe), Launch = FiveM.Exe }; }
-        static IEnumerable<Game> Steam()
-        {
-            var root = Convert.ToString(Reg.Get("HKCU", @"Software\Valve\Steam", "SteamPath")).Replace('/', '\\');
-            var vdf = Path.Combine(root, @"steamapps\libraryfolders.vdf"); var l = new List<Game>();
-            if (root.Length == 0 || !File.Exists(vdf)) return l;
-            var diary = ""; try { var users = Path.Combine(root, "userdata"); if (Directory.Exists(users)) diary = string.Concat(Directory.GetDirectories(users).Select(u => Path.Combine(u, @"config\localconfig.vdf")).Where(f => File.Exists(f) && new FileInfo(f).Length < 20 << 20).Take(8).Select(f => File.ReadAllText(f, Encoding.UTF8)).ToArray()); } catch (Exception) { } // quando si e giocato l'ultima volta, per mettere davanti i giochi veri
-            foreach (var lib in Regex.Matches(File.ReadAllText(vdf, Encoding.UTF8), "\"path\"\\s+\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value.Replace(@"\\", @"\")).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                var apps = Path.Combine(lib, "steamapps"); if (!Directory.Exists(apps)) continue;
-                string[] files; try { files = Directory.GetFiles(apps, "appmanifest_*.acf"); } catch (Exception) { continue; }
-                foreach (var f in files)
-                {
-                    string t; try { t = File.ReadAllText(f, Encoding.UTF8); } catch (Exception) { continue; } Func<string, string> v = k => Regex.Match(t, "\"" + k + "\"\\s+\"([^\"]*)\"").Groups[1].Value;
-                    string id = v("appid"), name = v("name");
-                    if (name.Length == 0 || v("installdir").Length == 0 || !Regex.IsMatch(id, @"^\d+$") || NotGames.Contains(id) || name.StartsWith("Steamworks") || name.StartsWith("Proton") || name.StartsWith("Steam Linux")) continue;
-                    long at = 0, x; foreach (Match m in Regex.Matches(diary, "\"" + id + "\"\\s*\\{[^{}]*?\"LastPlayed\"\\s+\"(\\d{9,10})\"")) if (long.TryParse(m.Groups[1].Value, out x)) at = Math.Max(at, x);
-                    l.Add(new Game { Last = at == 0 ? "" : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(at).ToLocalTime().ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture), Id = "steam:" + id, Title = name, Source = "Steam", Folder = Path.Combine(apps, "common", v("installdir")), Launch = "steam://rungameid/" + id });
-                }
-            }
-            return l;
-        }
         static IEnumerable<Game> Epic()
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Epic\EpicGamesLauncher\Data\Manifests"); var l = new List<Game>();

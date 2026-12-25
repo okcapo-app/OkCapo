@@ -86,7 +86,7 @@ namespace OkCapoApp
                 if (ending && !leaving && (DateTime.Now - endingAt).TotalSeconds < 20) { e.Cancel = true; Say("Sto finendo i conti della partita: tra un momento puoi chiudere.", null); return; }
                 if (StayNear()) e.Cancel = true; // si sta giocando: la finestra si nasconde e il lavoro va avanti
             };
-            meters.Tick += (s, e) => { if (updateMeters != null && Win.IsVisible && Win.WindowState != WindowState.Minimized) updateMeters(); };
+            meters.Tick += (s, e) => { if (updateMeters != null && Win.IsVisible && Win.WindowState != WindowState.Minimized) updateMeters(); Fresher(); };
             Native.CpuLoad(); Win.Closed += (s, e) => { Art.Forget(); ComeBack(); if (playing || ending) { DropMeter(); if (Turbo.Mine) Turbo.Stop(); } if (round != null) { round.Dispose(); round = null; } };
             // Solo a finestra aperta: prima, le letture in sottofondo tornerebbero sul filo sbagliato.
             Win.Loaded += (s, e) => { meters.Start(); if (before == null) Enter(); else Adopt(before); };
@@ -334,7 +334,7 @@ namespace OkCapoApp
         {
             welcome.Visibility = Visibility.Collapsed; shell.Visibility = Visibility.Visible; ShowWho(); Announce();
             if (scan) scanOnOpen = true; Go(scan || last == null && Store.Pref("voto", "").Length == 0 ? "pc" : "gioca");
-            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { await AfterBios(); await Replace(); await MayLook(); } catch (Exception e) { Say(Plain(e), false); } }));
+            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { string news = Renew.Done(); if (news != null) Say(news, true); var tidy = Task.Run(() => Renew.Tidy()); await AfterBios(); await Replace(); await MayLook(); } catch (Exception e) { Say(Plain(e), false); } }));
         }
         void ShowWho()
         {

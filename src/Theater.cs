@@ -79,15 +79,15 @@ namespace OkCapoApp
 
         async void Play()
         {
-            int v = visit; if (page.Child == null || shown != null && !(page.Child is Grid)) page.Child = null; var games = await Load(() => Game.All()); if (v != visit) return; var g0 = await Chosen(games); string id = gameId;
+            int v = visit; if (page.Child == null || shown != null && !(page.Child is Grid)) page.Child = null; var games = await Load(() => Game.All()); if (v != visit) return; listed = games.ToDictionary(g => g.Id, g => g.Title); var g0 = await Chosen(games); string id = gameId;
             var w = await Load(() =>
             {
                 var x = new View { Art = Art.Of(g0, true), Past = Matches.All().Where(m => m.Game == id).ToList(), Trail = Trail.Load(id), Tunes = TunesOf(id, "fps"), Procs = Process.GetProcesses().Length, Hz = MainHz(id), Thief = Store.Pref("ladro|" + id, ""), Away = !playing && Turbo.Elsewhere }; foreach (var g in games) x.Covers[g.Id] = Art.Of(g); if (id == "fivem") try { x.Off = Watched.Off(); } catch (Exception) { } x.Boost = BoostOf(g0); return x;
             }); if (v != visit) return;
-            var all = new StackPanel(); page.Child = new Grid { Children = { all } }; scroll.ScrollToTop(); var tint = w.Art.Tint; double wide = Math.Max(900, scroll.ActualWidth);
+            var all = new StackPanel(); page.Child = new Grid { Children = { all } }; scroll.ScrollToTop(); if (keepFor == v) { double to = keepAt; keepFor = -1; var none_ = Win.Dispatcher.BeginInvoke(new Action(() => scroll.ScrollToVerticalOffset(to)), System.Windows.Threading.DispatcherPriority.Loaded); } var tint = w.Art.Tint; double wide = Math.Max(900, scroll.ActualWidth);
             // ---- in alto: il gioco, il pulsante e i numeri
             double tall = Math.Max(340, Math.Min(470, Win.ActualHeight * 0.44)); var hero = Stage(w.Art, tall, g0 == null ? "" : g0.Title); all.Children.Add(hero); var over = new Grid { Margin = Gap(48, 0, 48, 34), VerticalAlignment = VerticalAlignment.Bottom }; if (tall < 420) over.Margin = Gap(48, 0, 48, 22); over.ColumnDefinitions.Add(new ColumnDefinition()); over.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); hero.Children.Add(over); var words = new StackPanel(); over.Children.Add(words);
-            if (g0 == null) { var none = H("I tuoi giochi", 56); words.Children.Add(none); var t = T("Non ho trovato giochi installati. Aggiungine uno tu.", 16, "OnBand", false); t.Margin = Gap(0, 8, 0, 22); words.Children.Add(t); var ab = Act("\uE710", "Aggiungi un gioco", "Big", tint, () => { AddGame(); return Task.FromResult(0); }); ab.HorizontalAlignment = HorizontalAlignment.Left; words.Children.Add(ab); return; }
+            if (g0 == null) { var none = H("I tuoi giochi", 56); words.Children.Add(none); var t = T("Non ho trovato giochi installati. Aggiungine uno tu.", 16, "OnBand", false); t.Margin = Gap(0, 8, 0, 22); words.Children.Add(t); var ab = Act("\uE710", "Aggiungi un gioco", "Big", tint, () => { AddGame(); return Task.FromResult(0); }); ab.HorizontalAlignment = HorizontalAlignment.Left; words.Children.Add(ab); words.Children.Add(AgainBtn()); return; }
             if (w.Art.Logo != null) { var im = new Image { Source = w.Art.Logo, MaxWidth = 400, MaxHeight = 118, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left }; if (g0.Id.StartsWith("minecraft")) RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); AutomationProperties.SetName(im, g0.Title); words.Children.Add(im); }
             else { var h = H(g0.Title, g0.Title.Length > 18 ? 44 : 62); AutomationProperties.SetHeadingLevel(h, AutomationHeadingLevel.Level1); h.MaxWidth = 620; h.HorizontalAlignment = HorizontalAlignment.Left; words.Children.Add(h); }
             var state = T("", 17, "Text", false); state.Margin = Gap(0, 14, 0, 24); words.Children.Add(state); Action<string, string, string> say = (lead, brush, rest) => { state.Inlines.Clear(); state.Inlines.Add(new System.Windows.Documents.Run(lead + " ") { Foreground = B(brush), FontWeight = FontWeights.Medium }); state.Inlines.Add(new System.Windows.Documents.Run(rest) { Foreground = B("OnBand") }); };
@@ -107,8 +107,29 @@ namespace OkCapoApp
             var right = new StackPanel(); Grid.SetColumn(right, 2); two.Children.Add(right); Better(right, g0, w, last1, lag);
             // ---- la fila dei giochi
             var shelf = new WrapPanel { Margin = Gap(-6, 10, 0, 0) }; body.Children.Add(shelf); AutomationProperties.SetName(shelf, "I tuoi giochi"); foreach (var g in games) shelf.Children.Add(CoverOf(g, w.Covers[g.Id], g.Id == id));
-            var plus = new Button { Style = S("Riga"), Width = 116, Height = 162, Padding = Gap(0, 0, 0, 0), ToolTip = "Aggiungi un gioco" }; var pi = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; var pg = Icon("\uE710", 22, "Muted"); pg.HorizontalAlignment = HorizontalAlignment.Center; pi.Children.Add(pg); var pt = T("Aggiungi", 14, "Muted", false); pt.HorizontalAlignment = HorizontalAlignment.Center; pt.Margin = Gap(0, 10, 0, 0); pi.Children.Add(pt); plus.Content = pi; plus.Click += (s, e) => { try { AddGame(); } catch (Exception x) { Say(Plain(x), false); } }; AutomationProperties.SetName(plus, "Aggiungi un gioco"); shelf.Children.Add(plus);
+            var plus = new Button { Style = S("Riga"), Width = 116, Height = 162, Padding = Gap(0, 0, 0, 0), ToolTip = "Aggiungi un gioco" }; var pi = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; var pg = Icon("\uE710", 22, "Muted"); pg.HorizontalAlignment = HorizontalAlignment.Center; pi.Children.Add(pg); var pt = T("Aggiungi", 14, "Muted", false); pt.HorizontalAlignment = HorizontalAlignment.Center; pt.Margin = Gap(0, 10, 0, 0); pi.Children.Add(pt); plus.Content = pi; plus.Click += (s, e) => { try { AddGame(); } catch (Exception x) { Say(Plain(x), false); } }; AutomationProperties.SetName(plus, "Aggiungi un gioco"); shelf.Children.Add(plus); body.Children.Add(AgainBtn());
             if (g0.Id.StartsWith("mio:")) { var no = Btn("Togli " + g0.Title + " dalla lista", "Plain", () => { Game.RemoveMine(g0.Launch); gameId = null; Go("gioca"); }); no.HorizontalAlignment = HorizontalAlignment.Left; no.Margin = Gap(-12, 8, 0, 0); body.Children.Add(no); }
+        }
+        // ---- l'elenco dei giochi segue il PC: quelli nuovi entrano, quelli tolti escono, senza riaprire OkCapo
+        Dictionary<string, string> listed = new Dictionary<string, string>(); string stamp; bool looking; int lookedAt, wholeAt;
+        double keepAt; int keepFor = -1; void Redo() { keepAt = scroll.VerticalOffset; Go("gioca"); keepFor = visit; } // la pagina si rifa, ma resta dove si stava guardando
+        Button AgainBtn() { var b = Btn("Manca un gioco? Ricontrolla", "Plain", () => { Again(); }); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = Gap(-12, 6, 0, 0); return b; }
+        async void Again()
+        {
+            if (Busy() || looking) return; looking = true; Say("Ricontrollo i giochi…", null);
+            try { var l = await Task.Run(() => Game.All()); string note = Shops.Note(l); foreach (var x in Shops.Diary(l)) Store.Log(x); if (shown != null && shown.Id == "gioca") Redo(); Say(note, null); } catch (Exception e) { Say(Plain(e), false); } finally { looking = false; }
+        }
+        async void Fresher()
+        {
+            Func<int, int, bool> soon = (at, ms) => at != 0 && unchecked((uint)(Environment.TickCount - at)) < ms; Func<bool> quietNow = () => shown != null && shown.Id == "gioca" && !playing && !ending && !working && asking == null && pending == 0 && Win.IsVisible && Win.WindowState != WindowState.Minimized;
+            if (looking || !quietNow() || soon(lookedAt, 8000)) return; looking = true;
+            try
+            {
+                int v = visit; var s = await Task.Run(() => Shops.Stamp()); lookedAt = Environment.TickCount | 1; if (s == stamp && soon(wholeAt, 60000)) return; stamp = s; wholeAt = Environment.TickCount | 1; // ogni minuto si guarda tutto, anche se le date non cambiano
+                var l = await Task.Run(() => Game.All()); if (v != visit || !quietNow()) return; var plus = l.Where(g => !listed.ContainsKey(g.Id)).Select(g => g.Title).ToArray(); var less = listed.Where(x => l.All(g => g.Id != x.Key)).Select(x => x.Value).ToArray(); if (plus.Length + less.Length == 0) return;
+                Redo(); Say((plus.Length > 0 ? (plus.Length == 1 ? "Nuovo nell'elenco: " : "Nuovi nell'elenco: ") + string.Join(", ", plus) + ". " : "") + (less.Length > 0 ? (less.Length == 1 ? "Tolto, non è più installato: " : "Tolti, non sono più installati: ") + string.Join(", ", less) + "." : ""), null);
+            }
+            catch (Exception e) { Store.Log("ERRORE elenco dei giochi: " + e.Message); } finally { looking = false; }
         }
         void AddGame()
         {

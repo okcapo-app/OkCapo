@@ -21,6 +21,7 @@ Il servizio non conserva indirizzi internet e tiene spenti i suoi registri. Come
 
 ## Quando OkCapo usa internet
 - **Versione nuova**, una volta al giorno se lasci accesa la voce "Avvisami quando esce una versione nuova" (si sceglie all'inizio e si cambia in Impostazioni): OkCapo chiede a `github.com/okcapo-app/OkCapo` qual è l'ultima versione. Non dice quale hai tu, né niente del tuo PC. Come ogni sito, GitHub vede il tuo indirizzo internet.
+- **Aggiornamento**, solo se premi "Aggiorna": OkCapo scarica da GitHub (`raw.githubusercontent.com`, `github.com` e l'archivio dei file di GitHub) il foglietto firmato e lo zip della versione nuova, meno di 1 MB. Non manda niente del tuo PC. Come ogni sito, GitHub vede il tuo indirizzo internet.
 - **Controllo del PC**: una decina di piccoli segnali al tuo router, per vedere se risponde. Non manda niente ad altri siti.
 - **Prova della rete**, solo se premi il pulsante: piccoli segnali al tuo router e a due punti su internet (Cloudflare e Google), e tre nomi di siti cercati nella rubrica dei nomi. Chi li riceve vede il tuo indirizzo internet, come per ogni sito.
 - **"Il ritardo sale se qualcuno scarica?"**, solo se premi il pulsante: scarica dati senza significato da Cloudflare (`speed.cloudflare.com`), al massimo 100 MB e per dieci secondi, e intanto misura il ritardo verso Cloudflare. I dati si buttano subito. Cloudflare vede il tuo indirizzo internet.
@@ -38,6 +39,8 @@ Il servizio non conserva indirizzi internet e tiene spenti i suoi registri. Come
 **Anonymous count (off by default, opt-in):** the sign-up page has an empty check box. If you tick it, OkCapo sends to `conteggio.okcapo.workers.dev` (hosted on Cloudflare, data stored in Europe) only: a random number made for this purpose, the app version, whether a profile exists, the day and the minutes of use. The service does not store IP addresses and its logs are turned off; like any host, Cloudflare sees the IP address while the connection is open. Data is deleted after 13 months. You can turn it off in Settings at any time, and what was sent is deleted.
 
 **New version check (a box shown during setup, can be turned off in Settings):** once a day OkCapo asks `github.com/okcapo-app/OkCapo` which version is the latest. It does not say which one you have or anything about your PC. Like any site, GitHub sees your IP address.
+
+**Update (only when you press "Aggiorna"):** OkCapo downloads the signed update sheet and the new zip from GitHub (`raw.githubusercontent.com`, `github.com` and GitHub's file storage), less than 1 MB, checks the signature and the hashes, and replaces the installed copy. Nothing about your PC is sent. Like any site, GitHub sees your IP address.
 
 **Deleting everything:** uninstalling keeps these files. Undo your changes from the History page first (it is impossible without them), turn off the anonymous count if you had turned it on, uninstall and close OkCapo, then move the folder `%LOCALAPPDATA%\OkCapo` to the Recycle Bin.
 

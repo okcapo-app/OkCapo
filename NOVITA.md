@@ -1,5 +1,17 @@
 # Novità di OkCapo
 
+## 4.6
+
+Trova tutti i giochi installati, e da adesso si aggiorna con un clic.
+
+- **Tutti i tuoi giochi.** Oltre a Steam, Epic, Riot, Roblox, Minecraft e FiveM ora trova quelli di Xbox e Game Pass, EA, Ubisoft, Battle.net, GOG e Rockstar. Con Steam guarda anche le cartelle sugli altri dischi, e un gioco con la scheda rovinata non nasconde più gli altri.
+- **Solo quelli installati davvero.** Se un negozio tiene ancora segnato un gioco che hai tolto, qui non compare.
+- **L'elenco si aggiorna da solo.** Installi o togli un gioco e la pagina cambia in pochi secondi. Se ne manca uno c'è "Ricontrolla", che ti dice anche cosa ha scartato.
+- **Premi "Aggiorna" e basta.** Quando esce una versione nuova OkCapo te lo dice. Con un clic la scarica, la controlla, si mette al posto della vecchia e si riapre. Profilo, modifiche e partite restano. Vale dalla prossima versione: questa si scarica ancora a mano.
+- **Solo versioni firmate.** Prima di installare controlla la firma di chi fa OkCapo e l'impronta del file. Se qualcosa non torna si ferma, e la tua resta com'è.
+- **Decidi tu quando.** Non parte mai da sola e mai mentre giochi. L'avviso si spegne in Impostazioni.
+- **Se la nuova non si apre, si torna indietro.** OkCapo tiene da parte la versione di prima e la rimette da sola.
+
 ## 4.5
 
 Fa di più da sola, e quando trova un guaio ti dà il rimedio.

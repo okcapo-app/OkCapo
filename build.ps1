@@ -15,7 +15,7 @@ $w = New-Object Resources.ResourceWriter $res
 try { Get-ChildItem (Join-Path $src 'caratteri') -Filter *.ttf -ErrorAction SilentlyContinue | ForEach-Object { $w.AddResource("caratteri/$($_.Name.ToLowerInvariant())", (New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($_.FullName))), $true) }; $w.Generate() } finally { $w.Close() }
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $ref = 'System.Core', 'System.Management', 'System.Security', 'System.Xml', 'System.Xaml', 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationTypes', 'UIAutomationProvider', 'System.Web.Extensions', 'System.Windows.Forms', 'System.Drawing', 'Microsoft.CSharp', 'System.ServiceProcess', 'System.IO.Compression' | ForEach-Object { "/r:$_.dll" }
-$files = Get-ChildItem $src -Filter *.cs | Where-Object { ($Prova -or $_.Name -ne 'Prova.cs') } | ForEach-Object FullName
+$files = Get-ChildItem $src -Filter *.cs | Where-Object { ($Prova -or $_.Name -notlike 'Prova*.cs') } | ForEach-Object FullName
 $extra = if ($Prova) { '/define:PROVA' } else { @() }
 & "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /debug- /codepage:65001 /utf8output /warn:3 "/out:$exe" "/lib:$fw,$fw\WPF" $ref $extra "/win32icon:$ico" "/win32manifest:$src\app.manifest" "/resource:$src\Ui.xaml,Ui.xaml" "/resource:$ico,icona.ico" "/resource:$res,$name.g.resources" $files
 $code = $LASTEXITCODE; Remove-Item -LiteralPath $res -Confirm:$false

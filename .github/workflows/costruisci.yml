@@ -3,6 +3,7 @@ name: Costruisci
 on:
   push:
     branches: [main]
+    paths-ignore: ['aggiornamento.txt'] # il foglietto firmato non cambia il programma
     tags: ['v*']
   workflow_dispatch:
 permissions:

@@ -19,10 +19,15 @@ namespace OkCapoApp
     public static class Installer
     {
         const string Entry = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OkCapo";
-        public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OkCapo"); } }
+#if PROVA
+        static readonly string Mock = Environment.GetEnvironmentVariable("OKCAPO_INSTALLA"); // le prove installano in una cartella loro
+#else
+        const string Mock = null;
+#endif
+        public static string Dir { get { return !string.IsNullOrEmpty(Mock) ? Mock : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OkCapo"); } }
         public static string Exe { get { return Path.Combine(Dir, "OkCapo.exe"); } }
         static string Me { get { return typeof(Installer).Assembly.Location; } }
-        static string[] Links { get { return new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory }.Select(f => Path.Combine(Environment.GetFolderPath(f), "OkCapo.lnk")).ToArray(); } }
+        static string[] Links { get { return !string.IsNullOrEmpty(Mock) ? new[] { Path.Combine(Mock, "OkCapo.lnk") } : new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory }.Select(f => Path.Combine(Environment.GetFolderPath(f), "OkCapo.lnk")).ToArray(); } }
 
         public static bool IsInstalled { get { return File.Exists(Exe) && Reg.Exists("HKCU", Entry); } }
         public static bool RunningInstalled { get { return string.Equals(Path.GetFullPath(Me), Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase); } }
@@ -32,7 +37,7 @@ namespace OkCapoApp
 
         // La versione della copia installata, o niente se non si legge.
 #if PROVA
-        internal static Version Fake; public static Version Version { get { return Fake; } } // le prove non guardano la copia vera
+        internal static Version Fake; public static Version Version { get { if (string.IsNullOrEmpty(Mock) || !File.Exists(Exe)) return Fake; var v = FileVersionInfo.GetVersionInfo(Exe); return new Version(v.FileMajorPart, v.FileMinorPart); } } // le prove non guardano la copia vera
 #else
         public static Version Version { get { try { if (!IsInstalled) return null; var v = FileVersionInfo.GetVersionInfo(Exe); return v.FileMajorPart > 0 ? new Version(v.FileMajorPart, v.FileMinorPart) : null; } catch (Exception) { return null; } } }
 #endif
@@ -43,14 +48,29 @@ namespace OkCapoApp
             bool guard = Guard.Enabled;
             if (!RunningInstalled)
             {
-                Guard.Stop(); Directory.CreateDirectory(Dir); string tmp = Exe + ".nuovo"; File.Copy(Me, tmp, true); File.SetAttributes(tmp, FileAttributes.Normal);
-                try { if (File.Exists(Exe)) { File.SetAttributes(Exe, FileAttributes.Normal); File.Delete(Exe); } File.Move(tmp, Exe); }
-                catch (Exception e) { try { File.Delete(tmp); } catch (Exception) { } if (guard && File.Exists(Exe)) try { Guard.Start(); } catch (Exception) { } if (e is IOException || e is UnauthorizedAccessException) throw new Friendly("La copia installata di OkCapo è aperta. Chiudila e riprova."); throw; }
+                Guard.Stop(); Directory.CreateDirectory(Dir); string tmp = Exe + ".nuovo";
+                try { File.Copy(Me, tmp, true); File.SetAttributes(tmp, FileAttributes.Normal); Swap(tmp); }
+                catch (Exception e) { try { File.Delete(tmp); } catch (Exception) { } if (guard && File.Exists(Exe)) try { Guard.Start(); } catch (Exception) { } if (e is UnauthorizedAccessException || e is IOException && ((e.HResult & 0xFFFF) == 32 || (e.HResult & 0xFFFF) == 33)) throw new Friendly("La copia installata di OkCapo è aperta. Chiudila e riprova."); if (e is IOException) throw new Friendly("Non riesco a copiare OkCapo. Guarda se c'è spazio sul disco e riprova."); throw; }
             }
             var v = typeof(Installer).Assembly.GetName().Version;
             foreach (var x in new Dictionary<string, object> { { "DisplayName", "OkCapo" }, { "DisplayVersion", v.Major + "." + v.Minor }, { "Publisher", "OkCapo" }, { "DisplayIcon", Exe }, { "InstallLocation", Dir }, { "InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture) }, { "UninstallString", "\"" + Exe + "\" --rimuovi" }, { "EstimatedSize", (int)(new FileInfo(Exe).Length / 1024) }, { "NoModify", 1 }, { "NoRepair", 1 } }) Reg.Set("HKCU", Entry, x.Key, x.Value);
             foreach (var l in Links) try { if (Path.IsPathRooted(l)) Shortcut(l); } catch (Exception e) { Store.Log("ERRORE collegamento: " + e.Message); } // un collegamento che non si crea non ferma il resto
-            Store.Log("Installato nel menu Start e sul desktop"); try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { } if (guard) Guard.Start(); // cosi Windows ridisegna subito l'icona nuova
+            Store.Log("Installato nel menu Start e sul desktop"); try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { } if (guard) try { Guard.Start(); } catch (System.ComponentModel.Win32Exception e) { Store.Log("ERRORE guardiano non riacceso: " + e.Message); } // cosi Windows ridisegna subito l'icona nuova
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileExW(string from, string to, uint how);
+        // Mette la copia nuova al posto della vecchia in un gesto solo: anche se salta la corrente c'e sempre una delle due, intera. Prima aspetta che la vecchia sia chiusa.
+        static void Swap(string fresh)
+        {
+            if (!File.Exists(Exe)) { File.Move(fresh, Exe); return; }
+            File.SetAttributes(Exe, FileAttributes.Normal); for (int i = 0; ; i++) try { using (File.Open(Exe, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) break; } catch (Exception e) { if (i >= 20 || !(e is IOException || e is UnauthorizedAccessException)) throw; Thread.Sleep(100); }
+            using (var f = new FileStream(fresh, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) f.Flush(true); // prima tutto sul disco, poi lo scambio
+            for (int i = 0; !MoveFileExW(fresh, Exe, 1 | 8); i++) { int e = Marshal.GetLastWin32Error(); if (e != 5 && e != 32) throw new IOException("scambio non riuscito, " + new System.ComponentModel.Win32Exception(e).Message); if (i >= 30) throw new UnauthorizedAccessException("scambio non riuscito: il file e in uso"); Thread.Sleep(100); }
+        }
+        // Rimette una copia di prima, tenuta da parte dall'aggiornamento.
+        internal static void Restore(string back)
+        {
+            if (File.Exists(Exe) && File.ReadAllBytes(Exe).SequenceEqual(File.ReadAllBytes(back))) return; bool guard = Guard.Enabled; Guard.Stop(); string tmp = Exe + ".nuovo"; File.Copy(back, tmp, true); Swap(tmp);
+            var v = Version; if (v != null) Reg.Set("HKCU", Entry, "DisplayVersion", v.ToString(2)); if (guard) try { Guard.Start(); } catch (System.ComponentModel.Win32Exception) { }
         }
         // Toglie guardiano, collegamenti e copia. Il profilo e l'elenco delle modifiche restano, per poterle ancora annullare.
         public static void Remove()
@@ -144,7 +164,7 @@ namespace OkCapoApp
 #if PROVA
             if (what.StartsWith("--prova-", StringComparison.Ordinal)) return Prova.Run(a);
 #endif
-            string no = WrongAccount(); if (no != null) { Box(no); return 2; } int done;
+            string no = WrongAccount(); if (no != null) { Box(no); return 2; } if (what == "--aggiorna") return Renew.Finish(a); int done;
             bool mine; using (var m = new Mutex(true, @"Local\OkCapoFinestra", out mine)) using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OkCapoMostra"))
             {
                 if (!mine) { if (Older()) { Box("OkCapo è già aperta, ed è la versione vecchia. Chiudi la sua finestra e apri di nuovo questa: ti chiederà se aggiornare."); return 0; } AllowSetForegroundWindow(-1); show.Set(); return 0; } try { done = Window(show, null); } finally { m.ReleaseMutex(); }

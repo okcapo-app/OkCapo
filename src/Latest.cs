@@ -11,7 +11,7 @@ using System.Windows.Automation;
 namespace OkCapoApp
 {
     // Guarda se nella pagina ufficiale c'e una versione piu nuova, al massimo una volta al giorno. Lo dice e basta:
-    // non scarica e non installa niente da sola. Chiede solo "qual e l'ultima versione?", senza dire niente di questo PC.
+    // non scarica e non installa niente da sola (al clic ci pensa Renew.cs). Chiede solo "qual e l'ultima versione?", senza dire niente di questo PC.
     public static class Latest
     {
         public const string Page = "https://github.com/okcapo-app/OkCapo/releases/latest";
@@ -42,9 +42,11 @@ namespace OkCapoApp
             {
                 DateTime last, now = DateTime.UtcNow; if (DateTime.TryParse(Store.Pref("versione-guardata", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out last) && last <= now && now - last < TimeSpan.FromHours(20)) return;
                 if (tried != default(DateTime) && now >= tried && now - tried < TimeSpan.FromHours(3)) return; tried = now;
-                string at = Ask(); if (at == null) return; Store.SetPref("versione-guardata", now.ToString("o", CultureInfo.InvariantCulture)); var v = Read(at); if (v != null) Store.SetPref("versione-nuova", v.ToString(2));
+                string at = Ask(); if (at == null) return; Store.SetPref("versione-guardata", now.ToString("o", CultureInfo.InvariantCulture)); var v = Read(at); if (v != null) { if (!v.Equals(Known)) Store.SetPref("versione-vista", now.ToString("o", CultureInfo.InvariantCulture)); Store.SetPref("versione-nuova", v.ToString(2)); }
             }
         }
+        // Uscita da piu di tre giorni e ancora senza firma: di solito si firma in pochi minuti. Allora si torna alla pagina, o chi ha OkCapo resterebbe fermo.
+        internal static bool Stale { get { DateTime at; return DateTime.TryParse(Store.Pref("versione-vista", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out at) && DateTime.UtcNow - at > TimeSpan.FromDays(3); } }
         internal static void Forget() { lock (gate) tried = default(DateTime); }
         // Niente = nessuna risposta, si riprova piu tardi. Una risposta qualsiasi, anche strana, vale come la richiesta di oggi.
         // Solo l'intestazione, cifrata, senza biscotti e senza seguire la deviazione: il corpo della pagina non serve.
@@ -72,12 +74,31 @@ namespace OkCapoApp
         }
         async Task Offer(Version v)
         {
-            if (await Ask("È uscita OkCapo " + v.ToString(2), "Tu hai la " + Latest.Mine.ToString(2) + ". Ti apro la pagina ufficiale e chiudo questa finestra. Scarica lo zip, estrailo e apri OkCapo.exe: ti chiederà lei se mettersi al posto di questa. Profilo, modifiche e partite restano.", "Apri la pagina", false, "Non ora")) { Launch(Latest.Page); Win.Close(); } // con questa finestra aperta la copia nuova non partirebbe
+            if (Renew.Ready) await Refresh(v); else await ByHand(v, "Tu hai la " + Latest.Mine.ToString(2) + ".");
         }
+        async Task ByHand(Version v, string why)
+        {
+            if (await Ask("È uscita OkCapo " + v.ToString(2), why + " Ti apro la pagina ufficiale e chiudo questa finestra. Scarica lo zip, estrailo e apri OkCapo.exe: ti chiederà lei se mettersi al posto di questa. Profilo, modifiche e partite restano.", "Apri la pagina", false, "Non ora")) { Launch(Latest.Page); Win.Close(); } // con questa finestra aperta la copia nuova non partirebbe
+        }
+        // Con un clic. Mentre si gioca no: fermerebbe il guardiano che tiene il PC preparato.
+        async Task Refresh(Version v)
+        {
+            if (playing || ending || Turbo.Elsewhere) { Say("Stai giocando: aggiorno OkCapo quando hai finito.", null); return; }
+            if (!await Ask("Aggiorno OkCapo alla " + v.ToString(2) + "?", "Tu hai la " + Latest.Mine.ToString(2) + ". La scarico da GitHub, meno di 1 MB, controllo la firma di chi fa OkCapo e la metto al posto di questa. La finestra si chiude e si riapre da sola. Profilo, modifiche e partite restano.", "Aggiorna", false, "Non ora")) return;
+            if (Busy()) return; if (playing || ending || Turbo.Elsewhere) { Say("Stai giocando: aggiorno OkCapo quando hai finito.", null); return; } working = renewing = true; Say("Scarico e controllo la versione nuova…", null); bool late = false;
+            try
+            {
+                var c = await Task.Run(() => Renew.Fetch(v)); if (playing || ending || Turbo.Elsewhere) { Say("Stai giocando: aggiorno OkCapo quando hai finito.", null); return; } // il gioco puo essere partito intanto
+                await Task.Run(() => Renew.Open(c));
+            }
+            catch (Renew.Late e) { Say(e.Message, null); late = Latest.Stale; if (!late) return; } catch (Friendly e) { Say(e.Message, false); return; } finally { working = renewing = false; }
+            if (late) await ByHand(v, "La " + v.ToString(2) + " è uscita da qualche giorno, ma non si può aggiornare con un clic."); else Win.Close();
+        }
+        bool renewing; // sto aggiornando: intanto non si parte a giocare
         // Chi aveva gia OkCapo sceglie qui, prima della prima richiesta. Se chiude senza rispondere si richiede la volta dopo.
         async Task MayLook()
         {
-            if (Latest.Wish.Length > 0 || asking != null) return; bool yes = await Ask("Ti avviso quando esce una versione nuova?", "Una volta al giorno guardo la pagina di OkCapo su GitHub e, se è uscita, te lo dico. A scaricarla sei tu. Non mando niente del tuo PC: GitHub vede solo il tuo indirizzo internet, come ogni sito. Si cambia quando vuoi in Impostazioni.", "Sì, avvisami", false, "No, grazie");
+            if (Latest.Wish.Length > 0 || asking != null) return; bool yes = await Ask("Ti avviso quando esce una versione nuova?", "Una volta al giorno guardo la pagina di OkCapo su GitHub e, se è uscita, te lo dico. Se aggiornare lo decidi tu. Non mando niente del tuo PC: GitHub vede solo il tuo indirizzo internet, come ogni sito. Si cambia quando vuoi in Impostazioni.", "Sì, avvisami", false, "No, grazie");
             Latest.Wish = yes ? "si" : "no"; if (yes) await Task.Run(() => LookForNew());
         }
         // Fuori dal filo della finestra. Se c'e una novita compare il pulsante nel menu.
