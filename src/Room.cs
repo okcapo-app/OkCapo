@@ -126,7 +126,9 @@ namespace OkCapoApp
             {
                 int pid = (int)x.Key, root = outside(pid) ? pid : 0, at = pid; long born = x.Value.Born;
                 // si risale a chi lo ha aperto; ci si ferma ai negozi di giochi e a OkCapo, che aprono programmi di altri
-                for (int i = 0; i < 16; i++) { int up; if (!parents.TryGetValue(at, out up) || up <= 4 || !photo.ContainsKey(up) || photo[up].Born > born) break; string n = photo[up].Name; if (Regex.IsMatch(n, @"^(explorer|services|svchost|wininit|winlogon|userinit|sihost|OkCapo.*)\.exe$", RegexOptions.IgnoreCase)) break; if (outside(up)) { if (shops.Contains(Path.GetFileNameWithoutExtension(n)) && root != 0 && !string.Equals(Path.GetDirectoryName(paths[up]), Path.GetDirectoryName(paths[root]), StringComparison.OrdinalIgnoreCase) && !shops.Contains(Path.GetFileNameWithoutExtension(photo[root].Name))) break; root = up; } born = photo[up].Born; at = up; }
+                for (int i = 0; i < 16; i++) { int up; if (!parents.TryGetValue(at, out up) || up <= 4 || !photo.ContainsKey(up) || photo[up].Born > born) break; string n = photo[up].Name; if (Regex.IsMatch(n, @"^(explorer|services|svchost|wininit|winlogon|userinit|sihost|OkCapo.*)\.exe$", RegexOptions.IgnoreCase)) break; if (outside(up)) { if (shops.Contains(Path.GetFileNameWithoutExtension(n)) && root != 0 && !string.Equals(Path.GetDirectoryName(paths[up]), Path.GetDirectoryName(paths[root]), StringComparison.OrdinalIgnoreCase) && !shops.Contains(Path.GetFileNameWithoutExtension(photo[root].Name))) break; if (root != 0 && !Tools.IsMatch(paths[up]) && Apart(photo[root].Name, n)) break; root = up; } born = photo[up].Born; at = up; }
+                // I pezzi di pagine web sono di chi li ha aperti: quelli della ricerca di Windows sono di Windows, quelli di WhatsApp sono di WhatsApp.
+                if (root != 0 && WebPiece(paths[root])) { int up = Opener(root, parents, p => photo.ContainsKey(p) ? photo[p].Name : null, p => photo[p].Born); if (up > 0) root = outside(up) ? up : 0; }
                 bool play = game != null && game.Contains(pid); string leaf = root == 0 ? "" : Path.GetFileName(paths[root]); bool tool = !play && root != 0 && Tools.IsMatch(paths[root]); string title = play ? "Il gioco" : root == 0 ? "Windows" : tool ? "Lavori di altri programmi" : Regex.IsMatch(leaf, "^nv", RegexOptions.IgnoreCase) && paths[root].IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0 ? "NVIDIA" : NameOf(paths[root]); Crowd c;
                 if (!all.TryGetValue(title, out c)) all[title] = c = new Crowd { Title = title, Exe = root == 0 ? "" : paths[root], System = !play && root == 0, Game = play, Own = root != 0 && string.Equals(Path.GetFileName(paths[root]), me, StringComparison.OrdinalIgnoreCase), Busy = root != 0 && (tool || Works.IsMatch(Path.GetFileName(paths[root]))), Service = root != 0 && SessionOf(root) != session, Web = root != 0 && string.Equals(Path.GetFileName(paths[root]), "msedgewebview2.exe", StringComparison.OrdinalIgnoreCase) };
                 c.Pids.Add(pid); c.Ram += x.Value.Ram; if (OkCapoApp.Game.Alive(x.Value.Name, paths[pid]) || root != 0 && OkCapoApp.Game.IsHome(paths[root])) c.Playable = true;
@@ -135,18 +137,29 @@ namespace OkCapoApp
             var kin = OkCapoApp.Sweep.Family(photo.Keys.Select(k => (int)k).Where(k => k > 4 && (game != null && game.Contains(k) || OkCapoApp.Game.Alive(photo[(uint)k].Name, paths[k]))).ToList(), parents); foreach (var c in all.Values) if (!c.System && c.Pids.Any(kin.Contains)) c.Playable = true;
             return all.Values.OrderByDescending(c => c.Count).ThenByDescending(c => c.Ram).ToList();
         }
+        // Un programma conosciuto resta se stesso anche se lo ha aperto un altro: Chrome aperto da un collegamento in Discord e Chrome, non un pezzo di Discord.
+        internal static bool Apart(string inside, string opener) { Func<string, HeavyApp> of = x => HeavyApp.Known.FirstOrDefault(h => h.Names.Contains(Path.GetFileNameWithoutExtension(x), StringComparer.OrdinalIgnoreCase)); var a = of(inside); return a != null && a != of(opener); }
+        static bool WebPiece(string path) { return path != null && path.EndsWith("msedgewebview2.exe", StringComparison.OrdinalIgnoreCase); }
+        // Chi ha aperto un pezzo di pagina web: il primo sopra che non e un altro pezzo, nato prima di lui. 0 = non c'e piu, e allora si lascia com'e.
+        internal static int Opener(int pid, Dictionary<int, int> parents, Func<int, string> name, Func<int, long> born)
+        {
+            int at = pid, up; for (int i = 0; i < 16; i++) { if (!parents.TryGetValue(at, out up) || up <= 4) return 0; string n = name(up); if (n == null || born(up) > born(at)) return 0; if (!WebPiece(n)) return up; at = up; } return 0;
+        }
         [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(int pid, out int session);
         static int SessionOf(int pid) { int s; return ProcessIdToSessionId(pid, out s) ? s : -1; }
         // Si puo proporre di chiuderlo? Mai Windows, il gioco, le protezioni, i driver, mouse e cuffie, o dove ci sono lavori in corso.
         public bool Closable { get { return !System && !Own && !Game && !Playable && !Busy && !Service && !Web && !Watched.Program(Title) && !Hush.Keeps(Path.GetFileNameWithoutExtension(Exe)); } }
-        // Prima chiede con gentilezza a tutte le finestre. Chi non ne ha viene chiuso; chi ne ha e non si chiude resta aperto, forse chiede di salvare.
-        public static bool Close(string title)
+        // Lo stesso programma puo essere aperto anche da un altro utente rimasto collegato: quello non e di chi sta giocando, e non si tocca.
+        static readonly int here = Process.GetCurrentProcess().SessionId; internal static Func<int, bool> Ours = id => SessionOf(id) == here;
+        // Prima chiede con gentilezza a tutte le finestre. Chi ne ha e non si chiude resta aperto, forse chiede di salvare.
+        // Vicino all'orologio puo esserci una VPN, una copia o un invio: a forza si chiude solo se pressed, cioe se la persona ha scelto proprio questo programma e ha premuto lei il pulsante.
+        public static bool Close(string title, bool pressed)
         {
-            var c = Now(null).FirstOrDefault(x => x.Title == title); if (c == null) return true; if (!c.Closable) return false; var live = new HashSet<int>(c.Pids); var windows = Native.Windows(live); var born = new Dictionary<int, DateTime>(); foreach (var id in live) try { using (var p = Process.GetProcessById(id)) born[id] = p.StartTime; } catch (Exception) { }
+            var c = Now(null).FirstOrDefault(x => x.Title == title); if (c == null) return true; if (!c.Closable) return false; var live = new HashSet<int>(c.Pids.Where(Ours)); if (live.Count == 0) return false; var windows = Native.Windows(live); if (windows.Count == 0 && !pressed) return false; var born = Door.Born(live);
             foreach (var w in windows) Native.AskToClose(w); var clock = Stopwatch.StartNew(); while (windows.Count > 0 && clock.ElapsedMilliseconds < 5000) { Thread.Sleep(250); if (Native.Windows(live).Count == 0) break; } if (Native.Windows(live).Count > 0) return false;
             // Le finestre sono sparite, ma puo darsi che stia ancora salvando: gli si lascia il tempo di uscire da solo.
-            if (windows.Count > 0) { clock.Restart(); while (clock.ElapsedMilliseconds < 6000 && born.Any(x => { try { using (var p = Process.GetProcessById(x.Key)) return p.StartTime == x.Value; } catch (Exception) { return false; } })) Thread.Sleep(250); if (Native.Windows(live).Count > 0) return false; } // si e aperta una domanda: la persona deve poter rispondere
-            foreach (var x in born) try { using (var p = Process.GetProcessById(x.Key)) if (p.StartTime == x.Value) p.Kill(); } catch (Exception) { } Thread.Sleep(300); return true;
+            if (windows.Count > 0) { clock.Restart(); while (clock.ElapsedMilliseconds < 6000 && Door.Left(born) > 0) Thread.Sleep(250); if (Native.Windows(live).Count > 0) return false; } // si e aperta una domanda: la persona deve poter rispondere
+            if (Door.Left(born) == 0) return true; if (!pressed) return false; Door.Kill(born); for (int i = 0; i < 12 && Door.Left(born) > 0; i++) Thread.Sleep(250); return Door.Left(born) == 0;
         }
     }
 }

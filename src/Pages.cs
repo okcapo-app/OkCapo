@@ -24,17 +24,18 @@ namespace OkCapoApp
             foreach (var g in all.GroupBy(t => t.Group))
             {
                 var card = Card(p, g.Key);
-                foreach (var x in g)
+                foreach (var x in g.Where(x => Fewer.Shows(x, pc)))
                 {
                     var t = x; string no = t.Unfit == null ? null : t.Unfit(pc), why = no != null || t.Suggest == null ? null : t.Suggest(pc);
                     bool on; try { on = t.IsOn(); } catch (Exception e) { Row(card, t.Title, "Non riesco a leggerla: " + Plain(e), null); continue; }
                     if (t.Repair && on && !t.Touched) { Row(card, t.Title, t.Info, Tag("Già a posto", "Good")); continue; }
-                    var c = Toggle(t.Title, on, want => { t.Set(want); changed = true; return null; }, t.IsOn, want => (want ? "Fatto: " : "Annullato: ") + t.Title + "." + (t.Reboot ? " Riavvia per completare." : t.SignOut ? " Esci e rientra in Windows per completare." : ""));
+                    var c = Toggle(t.Title, on, want => { t.Set(want); changed = true; if (!want || t.Id != Fewer.Secret) return null; Win.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => Say("Guardo se Chrome si chiude davvero: ci vuole al massimo mezzo minuto…", null))); return Fewer.Proven(t); }, t.IsOn, want => (want ? "Fatto: " : "Annullato: ") + t.Title + "." + (t.Reboot ? " Riavvia per completare." : t.SignOut ? " Esci e rientra in Windows per completare." : ""));
                     if (no != null && !on) c.IsEnabled = false;
                     var extra = (t.Admin ? " Chiede la conferma di Windows." : "") + (t.Reboot ? " Vale dal prossimo riavvio." : "");
                     var r = Row(card, t.Title, no != null ? t.Info + " " + no : t.Info + extra, Side(why != null && !on ? Tag("Consigliata", "Good") : null, c));
                     if (why != null && !on) { var w = T(why, 13, "Good", false); w.Margin = Gap(0, 3, 0, 0); r.Left.Children.Add(w); }
                     if (t.Id == "energia" && !on && Catalog.AlreadyFast()) { var w = T("Usi già un piano sempre al massimo: accenderla non aggiunge niente.", 13, "Muted", false); w.Margin = Gap(0, 3, 0, 0); r.Left.Children.Add(w); }
+                    if (t.Id == Fewer.Secret && on && Fewer.Hidden) { var w = T("Chrome resta aperto lo stesso: qui non serve, conviene annullarla.", 13, "Warn", false); w.Margin = Gap(0, 3, 0, 0); r.Left.Children.Add(w); }
                     if (t.Beware != null && no == null) { var w = T(t.Beware, 13, "Warn", false); w.Margin = Gap(0, 3, 0, 0); r.Left.Children.Add(w); }
                 }
             }
@@ -42,13 +43,13 @@ namespace OkCapoApp
             var manual = Card(p, "Si fanno dalle Impostazioni di Windows");
             foreach (var m in Catalog.ByHand()) { var x = m; Row(manual, x.Title, x.Detail, Btn(x.LinkText, "Ghost", () => Launch(x.Link))); }
             var never = Card(p, "Quello che OkCapo non fa, e perché");
-            foreach (var m in Catalog.Never()) Row(never, m.Title, m.Detail, null);
+            Row(never, "Trucchi che non danno FPS o fanno danni", "Antivirus spento, registro “pulito”, servizi tolti in blocco e altri. Qui trovi anche quelli che servono davvero.", Btn("Leggi quali", "Ghost", () => Go("trucchi")));
         }
 
         // ---- Avvio ---------------------------------------------------------------
         async void Startup()
         {
-            int v = visit; var p = NewPage("Avvio", "I programmi che partono da soli quando accendi il PC. Spenti qui, si aprono solo quando li apri tu."); var card = Card(p, null);
+            int v = visit; var p = NewPage("Avvio", "I programmi che partono da soli quando accendi il PC. Spenti qui, si aprono solo quando li apri tu."); var top = new StackPanel(); p.Children.Add(top); StopStartRow(top, v); var card = Card(p, null);
             var items = await Load(() => StartupItem.All()); if (v != visit) return;
             foreach (var x in items)
             {
@@ -74,7 +75,7 @@ namespace OkCapoApp
                     if (Busy()) return;
                     var now = await Task.Run(() => t.Measure());
                     if (!await Ask("Cancello: " + t.Title + "?", Size(now.Bytes) + " in " + now.Files.ToString("N0", It) + " file, eliminati per sempre. " + t.Info, "Cancella per sempre", true)) return;
-                    var r = await Task.Run(() => t.Clean(q => { string s = Size(q.Bytes); Win.Dispatcher.BeginInvoke(new Action(() => Say(t.Title + ": liberati " + s + "…", null))); }));
+                    var r = await Task.Run(() => t.Clean(q => { string s = Size(q.Bytes); Win.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => Say(t.Title + ": liberati " + s + "…", null))); }));
                     changed = true; var left = await Task.Run(() => t.Measure()); if (left.Files == 0) { size.Text = "Vuota"; b.Tag = "fatto"; } else size.Text = Size(left.Bytes);
                     Say(t.Title + ": liberati " + Size(r.Bytes) + "." + (r.Skipped == 0 ? "" : r.Skipped == 1 ? " Un file era in uso ed è rimasto." : " " + r.Skipped.ToString("N0", It) + " file erano in uso e sono rimasti."), true);
                 });
@@ -148,6 +149,8 @@ namespace OkCapoApp
             var guard = Card(p, "Sempre accesa");
             Row(guard, "Accendi OkCapo col PC", "Senza finestra: resta una piccola icona vicino all'orologio, pronta. Con un doppio clic si apre. Intanto fa da guardiano: controlla ogni tanto spazio, salute del disco, antivirus, temperatura della scheda video, blocchi e aggiornamenti. Parla solo se serve: al massimo una volta al giorno, salvo le cose urgenti, e mai mentre un gioco o un video è a schermo intero." + (Guard.Notices ? "" : " Su questo PC gli avvisi di Windows sono spenti: cambierà solo la sua icona.") + (Installer.IsInstalled ? "" : " Accendendolo installo anche OkCapo, così resta al suo posto."),
                 Toggle("Guardiano", Guard.Enabled, want => { if (want) Guard.Enable(); else Guard.Disable(); return null; }, () => Guard.Enabled, want => want ? "OkCapo si accende col PC: la trovi vicino all'orologio." : "OkCapo non si accende più da sola."));
+            Row(guard, "Dopo il controllo sistema da solo", "Quando finisce “Controlla il PC”, OkCapo fa subito le cose che ti proporrebbe con la spunta. " + (FiveM.Installed ? "I file da cancellare te li chiede sempre, perché qui c'è FiveM. " : "") + "I giochi da togliere li scegli sempre tu. Tutto si annulla in Cronologia, tranne i file cancellati.",
+                Toggle("Dopo il controllo sistema da solo", After == "si", want => { After = want ? "si" : "no"; return null; }, () => After == "si", want => want ? "Dopo ogni controllo sistemo da solo." : "Dopo il controllo aspetto che tu prema “Fai tutto tu”."));
             var app = Card(p, "OkCapo su questo PC"); bool inst = Installer.IsInstalled; var newer = Latest.Newer; var there = Installer.Version;
             if (newer != null) Row(app, "È uscita OkCapo " + newer.ToString(2), "Tu hai la " + Latest.Mine.ToString(2) + ". " + (Renew.Ready ? "Si aggiorna da qui, con un clic." : "Si scarica dalla pagina ufficiale."), Btn(Renew.Ready ? "Aggiorna" : "Scarica", "Primary", () => Offer(newer)));
             Row(app, inst ? "Installato" : "Mettilo nel menu Start e sul desktop", inst ? "Hai i collegamenti nel menu Start e sul desktop." : "Copio OkCapo in una cartella fissa, creo i collegamenti e la accendo col PC, senza finestra. Si toglie da qui.", inst ? Btn("Disinstalla", "Ghost", () => Uninstall()) : Btn("Installa", "Ghost", async () => { await Task.Run(() => Guard.Enable()); Go("impostazioni"); Say("Fatto: trovi OkCapo sul desktop, nel menu Start e vicino all'orologio.", true); }));
@@ -156,11 +159,11 @@ namespace OkCapoApp
             var me = Card(p, "Profilo");
             Row(me, Profile.Nick, "Il profilo sta solo su questo PC.", Btn("Rifai le domande", "Ghost", () => { Profile.Finished = false; Questions(0); }));
             Row(me, "Resta collegato", "Se lo spegni, OkCapo chiede la password ogni volta che si apre.", Toggle("Resta collegato", Profile.StayIn, on => { Profile.StayIn = on; return null; }, () => Profile.StayIn, on => on ? "Non chiederò più la password." : "La prossima volta chiederò la password."));
-            var priv = Card(p, "Cosa esce dal tuo PC");
-            Row(priv, Tally.On ? "Solo il conteggio" : "Nessun dato tuo", (Tally.On ? "Mando un numero a caso, la versione, se hai un profilo, i giorni e i minuti d'uso. Nient'altro. " : "OkCapo non manda i tuoi dati a nessuno. ") + "Se l'avviso di versione nuova è acceso, una volta al giorno chiedo alla pagina di OkCapo su GitHub qual è l'ultima, senza dire niente del PC: GitHub vede il tuo indirizzo internet, come ogni sito. Se premi “Aggiorna”, scarico da lì la versione nuova. " + "Il test della rete parte solo se lo premi. " + (Wire.On ? "“Guarda anche la rete” è accesa: mentre giochi, ogni due secondi, un segnale vuoto va al tuo router e uno a Cloudflare, e a Google se il primo non risponde bene. Si spegne in “Mentre giochi”. " : "") + "Altri pulsanti aprono pagine di Windows o siti ufficiali, sempre quando li premi tu.", null); CountRow(priv);
+            PhotoCard(p); var priv = Card(p, "Cosa esce dal tuo PC");
+            Row(priv, Tally.On ? "Solo il conteggio" : "Nessun dato tuo", (Tally.On ? "Mando un numero a caso, la versione, se hai un profilo, i giorni e i minuti d'uso. Nient'altro. " : "OkCapo non manda i tuoi dati a nessuno. ") + "Se l'avviso di versione nuova è acceso, una volta al giorno chiedo alla pagina di OkCapo su GitHub qual è l'ultima, senza dire niente del PC: GitHub vede il tuo indirizzo internet, come ogni sito. Se premi “Aggiorna”, scarico da lì la versione nuova. " + (Foto.Lit ? "“Foto dei giochi” è accesa: se una foto manca la chiedo al negozio ufficiale (Steam, Epic, Microsoft o GOG), che vede quale gioco è e il tuo indirizzo internet. Per i giochi Riot non chiedo niente. " : "") + "Il test della rete parte solo se lo premi. " + (Wire.On ? "“Guarda anche la rete” è accesa: mentre giochi, ogni due secondi, un segnale vuoto va al tuo router e uno a Cloudflare, e a Google se il primo non risponde bene. Si spegne in “Mentre giochi”. " : "") + "Altri pulsanti aprono pagine di Windows o siti ufficiali, sempre quando li premi tu.", null); CountRow(priv);
             Row(priv, "Cosa tocco e cosa no", "Cosa guardo, cosa posso cambiare e cosa non tocco mai.", Btn("Leggi", "Ghost", async () => { var said = new StackPanel(); Promise(said); await Ask("Cosa tocco e cosa no", said, "Ho capito", false, null); }));
             Row(priv, "Il diario e i valori di prima", "Sono file di testo in una cartella del tuo profilo.", Btn("Apri la cartella", "Ghost", () => { Directory.CreateDirectory(Store.Dir); Launch(Store.Dir); }));
-            var about = T("OkCapo " + typeof(Installer).Assembly.GetName().Version.ToString(2) + ". Fatto per gli amici, gratis.", 13, "Muted", false); p.Children.Add(about);
+            var about = T("OkCapo " + typeof(Installer).Assembly.GetName().Version.ToString(2) + ". Fatto per gli amici, gratis.\nLe immagini e i nomi dei giochi sono dei loro proprietari. OkCapo non è collegata a Steam, Epic, Microsoft, Riot, Rockstar o altri, e non è approvata da loro.", 13, "Muted", false); about.MaxWidth = 700; about.HorizontalAlignment = HorizontalAlignment.Left; p.Children.Add(about);
         }
         // I colori fra cui scegliere: ogni quadratino e la finestra in piccolo, con il menu, la testata, la pagina e il pulsante.
         RadioButton swatch;

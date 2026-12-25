@@ -45,7 +45,8 @@ namespace OkCapoApp
                 foreach (var x in now)
                 {
                     var o = l.FirstOrDefault(y => y.Key == x.Key); if (o == null) { l.Add(new Line_ { Key = x.Key, Good = x.Value }); continue; }
-                    if (!Worse(x.Key, o.Good, x.Value)) { o.Maybe = 0; if (x.Value > o.Good) o.Good = x.Value; continue; }
+                    if (!Worse(x.Key, o.Good, x.Value)) { o.Maybe = 0; if (x.Value > o.Good) { if (x.Key == "memoria") Raised.Mark((int)o.Good, (int)x.Value); o.Good = x.Value; } continue; }
+                    if (x.Key == "memoria" && (Bios.BadAt((int)o.Good) || Raised.Accused((int)o.Good))) { o.Good = x.Value; o.Maybe = 0; continue; } // abbassata apposta: a quella velocita la prova era andata male, o il PC si fermava
                     if (o.Maybe == x.Value) fell.Add(Say(x.Key, o.Good, x.Value)); else o.Maybe = x.Value;
                 }
                 Save(l); foreach (var f in fell) if (Store.Pref("diario-detto|" + f.Key, "") != f.Title) { Store.SetPref("diario-detto|" + f.Key, f.Title); Store.Log(f.Title); } return fell;
@@ -96,45 +97,6 @@ namespace OkCapoApp
         {
             string n = file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file.Substring(0, file.Length - 4) : file; int cut = n.IndexOf('_'); if (cut > 2 && n.Length - cut > 8) n = n.Substring(0, cut);
             if (n.Equals("svchost", StringComparison.OrdinalIgnoreCase) || n.Equals("system", StringComparison.OrdinalIgnoreCase)) return "Windows"; n = new string(n.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '.').Take(40).ToArray()); return n.Length == 0 ? "Un programma" : char.ToUpperInvariant(n[0]) + n.Substring(1);
-        }
-    }
-
-    // La prova della linea piena: quanto sale il ritardo quando qualcuno in casa scarica. Parte solo se la persona preme il tasto.
-    public static class FullLine
-    {
-        public const string From = "https://speed.cloudflare.com/__down?bytes="; public class Result { public double Calm, Busy, Mbit; public bool Refused, TooFast; }
-        static double Middle(List<double> l) { if (l.Count == 0) return -1; l.Sort(); return l[l.Count / 2]; }
-        static double Beat(Ping p) { try { var r = p.Send(IPAddress.Parse("1.1.1.1"), 1000, new byte[32]); return r.Status == IPStatus.Success ? r.RoundtripTime : 1000; } catch (Exception) { return -1; } }
-        public static Result Run(CancellationToken stop)
-        {
-            var r = new Result(); var calm = new List<double>(); var busy = new List<double>();
-            using (var p = new Ping())
-            {
-                Beat(p); for (int i = 0; i < 12 && !stop.IsCancellationRequested; i++) { double b = Beat(p); if (b >= 0) calm.Add(b); Thread.Sleep(150); } r.Calm = Middle(calm); if (r.Calm < 0 || r.Calm >= 1000) { r.Refused = true; return r; }
-                long got = 0; bool end = false, no = false; var clock = Stopwatch.StartNew();
-                var down = Task.Run(() =>
-                {
-                    try
-                    {
-                        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                        for (int k = 0; k < 4 && clock.Elapsed.TotalSeconds < 8 && !stop.IsCancellationRequested; k++) // al massimo 100 MB, e mai piu di dieci secondi
-                        {
-                            var q = (HttpWebRequest)WebRequest.Create(From + "25000000"); q.UserAgent = "OkCapo"; q.Timeout = 6000; q.ReadWriteTimeout = 6000; q.AllowAutoRedirect = false;
-                            using (var a = (HttpWebResponse)q.GetResponse()) using (var s = a.GetResponseStream()) { if (a.StatusCode != HttpStatusCode.OK) { no = true; return; } var b = new byte[65536]; int n; while ((n = s.Read(b, 0, b.Length)) > 0) { Interlocked.Add(ref got, n); if (clock.Elapsed.TotalSeconds > 10 || stop.IsCancellationRequested) { q.Abort(); return; } } }
-                        }
-                    }
-                    catch (Exception) { no = Interlocked.Read(ref got) < 1000000; } finally { end = true; }
-                });
-                while (!end && !stop.IsCancellationRequested) { double b = Beat(p); if (b >= 0 && clock.ElapsedMilliseconds > 700) busy.Add(b); Thread.Sleep(100); }
-                double sec = clock.Elapsed.TotalSeconds; down.Wait(3000); r.Refused = no; r.Mbit = got * 8 / 1e6 / Math.Max(0.1, sec); r.TooFast = !no && busy.Count < 5; r.Busy = Middle(busy); return r;
-            }
-        }
-        internal static string[] Say(Result r)
-        {
-            if (r.Refused || r.Busy < 0 && !r.TooFast) return new[] { "Non sono riuscito a provare", "Il servizio non ha risposto. Riprova fra qualche minuto." }; if (r.TooFast) return new[] { "La tua linea è troppo veloce per riempirla", "Con " + r.Mbit.ToString("0", CultureInfo.GetCultureInfo("it-IT")) + " Mbit al secondo è difficile che qualcuno in casa ti rovini la partita." };
-            double up = r.Busy - r.Calm; string n = "Da " + r.Calm.ToString("0") + " a " + r.Busy.ToString("0") + " millesimi mentre scaricavo.";
-            if (up < 30) return new[] { "Anche con la linea piena il ritardo resta basso", n + " Va bene così." };
-            return new[] { "Quando qualcuno scarica, il tuo ritardo sale", n + " Mentre giochi ferma gli aggiornamenti e i download, anche degli altri in casa. Se il router ha una voce “QoS” o “SQM”, accendila: serve proprio a questo." };
         }
     }
 

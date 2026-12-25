@@ -24,12 +24,12 @@ namespace OkCapoApp
         static string One(string s) { return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
 
         // Le modifiche sulla scheda video che si possono fare per questo gioco. Lontano dalla finestra: chiede al driver.
-        class Boost { public Mod Card, Strong; public bool CardOn, StrongOn, Wrong, Busy; }
-        static Boost BoostOf(Game g) { return g == null ? new Boost() : Drs.Together(() => BoostNow(g)); }
-        static Boost BoostNow(Game g)
+        class Boost { public Mod Card, Strong; public bool CardOn, StrongOn, Wrong, Busy, Shed, Guarded, Yours; } // Shed = c'e da togliere la bassa latenza messa da OkCapo; Guarded = il gioco ha BattlEye; Yours = la bassa latenza l'ha accesa la persona
+        static Boost BoostOf(Game g) { if (g == null) return new Boost(); bool guarded = Drs.Here && Shield.BattlEye(g); return Drs.Together(() => BoostNow(g, guarded)); } // la cartella si guarda prima: mentre si cerca, il driver resta libero per gli altri
+        static Boost BoostNow(Game g, bool guarded)
         {
             var b = new Boost();
-            try { b.Card = Drs.For(g); Drs.Follow(b.Card); b.CardOn = b.Card != null && b.Card.IsOn(); b.Busy = b.Card == null && Drs.Busy(g.Id); } catch (Exception e) { Plain(e); b.Card = null; }
+            b.Guarded = guarded; try { b.Card = Drs.For(g); Drs.Follow(b.Card); b.CardOn = b.Card != null && b.Card.IsOn(); b.Shed = b.Guarded && Drs.Sheds(b.Card); b.Busy = b.Card == null && Drs.Busy(g.Id); } catch (Exception e) { Plain(e); b.Card = null; }
             try { if (Force.Two) { b.Strong = Force.Strong(g.Id, g.Title); b.StrongOn = b.Strong != null && b.Strong.IsOn(); b.Wrong = b.Strong != null && !b.StrongOn && Force.Wrong(g.Id); } } catch (Exception e) { Plain(e); b.Strong = null; } return b;
         }
 
@@ -38,9 +38,11 @@ namespace OkCapoApp
         {
             var l = new List<Todo>(); int bad = w.Tunes.Count(t => !t.Good); var s = Store.Pref("prima-cosa", "").Split('\t'); int pts = 0; bool lever = s.Length == 4 && int.TryParse(s[1], out pts);
             if (lever && s[0].StartsWith("mod-", StringComparison.Ordinal)) try { var m = Catalog.Find(s[0].Substring(4)); if (m == null || m.IsOn()) lever = false; } catch (Exception) { } // gia sistemata dopo il controllo
-            Action look = async () => { try { int i = Scanner.Checks.FindIndex(c => c.Id == s[0]); Go("pc"); if (last == null) await StartScan(); if (last != null && Here == "pc" && i >= 0) Reveal(i); } catch (Exception e) { Plain(e); } }; Func<Todo> held = () => new Todo { Title = s[2], Info = s[3], Button = "Come si fa", Go = look };
+            Action look = async () => { try { int i = Scanner.Checks.FindIndex(c => c.Id == s[0]); Go("pc"); if (last == null) await StartScan(true); if (last != null && Here == "pc" && i >= 0) Reveal(i); } catch (Exception e) { Plain(e); } }; Func<Todo> held = () => new Todo { Title = s[2], Info = s[3], Button = "Come si fa", Go = look };
             if (lever && s[0] == "salute-dischi") l.Add(held());
+            var lost = playing ? new List<string>() : Sweep.Lost(); if (lost.Count > 0) l.Add(new Todo { Title = "Riapri le pagine di prima", Info = "Avevo chiuso " + string.Join(" e ", lost.ToArray()) + " per farti giocare, e non ho potuto " + (lost.Count == 1 ? "riaprirlo" : "riaprirli") + ". Le pagine sono ancora lì.", Button = "Riapri", Go = async () => { int n = await Task.Run(() => Sweep.Restore()); Go("gioca"); Say(n > 0 ? "Riaperto. Se manca qualche pagina, premi insieme Ctrl, Maiusc e T." : "Non sono riuscito a riaprirlo. Aprilo tu e premi Ctrl, Maiusc e T: le pagine tornano.", n > 0); } });
             try { foreach (var f in Slide.Fallen().Take(1)) { var ff = f; l.Add(new Todo { Title = ff.Title, Info = ff.Info, Button = "Come si sistema", Go = async () => { try { bool mine = false; var said = new StackPanel(); said.Children.Add(T(ff.Info + (ff.Key == "banchi" ? "" : " Si rimette dal BIOS. Il controllo del PC ti dice se conviene e, quando può, ti mostra i passi."), 14.5, "Muted", false)); var keep = Btn("L'ho voluto io, non dirmelo più", "Ghost", () => { mine = true; Answer(false); }); keep.HorizontalAlignment = HorizontalAlignment.Left; keep.Margin = Gap(0, 16, 0, 0); said.Children.Add(keep); if (await Ask(ff.Title, said, "Apri il controllo", false, "Dopo")) Go("pc"); else if (mine) { await Task.Run(() => Slide.Accept(ff.Key)); Go("gioca"); } } catch (Exception e) { Plain(e); } } }); } } catch (Exception e) { Plain(e); }
+            try { var ram = RamTodo(); if (ram != null) l.Add(ram); } catch (Exception e) { Plain(e); }
             // Quanta memoria ha usato il gioco l'ultima volta, contro quella libera adesso.
             int took; if (!playing && !w.Away && int.TryParse(Store.Pref("ram-di|" + g.Id, ""), out took) && took > 1024) { long all, free; Native.Memory(out all, out free); long lack = took - (free >> 20); if (lack > 512) l.Add(new Todo { Title = "Libera un po' di memoria prima di giocare", Info = "L'ultima volta " + g.Title + " ne ha usati circa " + (took / 1024.0).ToString("0", It) + " GB, e adesso ne restano liberi " + (free / 1073741824.0).ToString("0", It) + ". Chiudi il browser e i programmi che non ti servono.", Button = "Vedi quali", Go = () => Go("mentre") }); }
             int juice = Juice.State; if (juice != 0) l.Add(new Todo { Title = Juice.Title(juice), Info = Juice.Why(juice), Button = "Ricontrolla", Go = () => Go("gioca") });
@@ -50,7 +52,8 @@ namespace OkCapoApp
             if (lever && s[0] != "salute-dischi" && pts >= 4) l.Add(held());
             if (bad > 0) l.Add(new Todo { Title = bad == 1 ? "Una impostazione da cambiare" : bad + " impostazioni da cambiare", Info = "Nel gioco: " + string.Join(", ", w.Tunes.Where(t => !t.Good).Take(3).Select(t => t.Name.ToLower(It)).ToArray()) + ".", Button = "Guarda", Go = () => Go("dentro") }); else if (w.Tunes.Count > 0) ok.Add(w.Tunes.Count < 5 ? "impostazioni che leggo" : "impostazioni del gioco");
             if (!Shy(g)) { if (!(Permit.On && Measure)) l.Add(new Todo { Title = "Misura le tue partite", Info = "Così ti dico cosa frena il gioco e perché gli FPS scendono.", Button = "Accendi", Go = () => Go("mentre") }); else ok.Add("misura"); }
-            if (w.Boost.Card != null) { if (!w.Boost.CardOn) l.Add(new Todo { Title = "Prepara la scheda video", Info = "Due voci NVIDIA, solo per questo gioco: immagini più regolari e meno ritardo.", Button = "Guarda", Go = () => Go("dentro") }); else ok.Add("scheda video"); }
+            if (w.Boost.Shed) l.Add(new Todo { Title = w.Boost.Card.Title, Info = Shield.OffWhy, Button = "Guarda", Go = () => Go("dentro") });
+            else if (w.Boost.Card != null) { if (!w.Boost.CardOn) l.Add(new Todo { Title = "Prepara la scheda video", Info = w.Boost.Guarded ? "Una voce NVIDIA, solo per questo gioco: immagini più regolari." : "Due voci NVIDIA, solo per questo gioco: immagini più regolari e meno ritardo.", Button = "Guarda", Go = () => Go("dentro") }); else ok.Add("scheda video"); }
             if (lever && s[0] != "salute-dischi" && pts < 4) l.Add(held());
             if (last1 != null && last1.State.Length > 0 && last1.State != "misto") l.Add(new Todo { Title = Brake.Title(last1.State), Info = "Ti dico cosa cambiare.", Button = "Guarda", Go = () => Go("partita") });
             if (lag == null || !lag.KnowsMouse) l.Add(new Todo { Title = "Prova il tuo mouse", Info = "Dieci secondi per capire se aggiunge ritardo.", Button = "Prova", Go = () => Go("ritardo") }); else ok.Add("mouse"); return l;
@@ -65,7 +68,7 @@ namespace OkCapoApp
                 var b = first.Fix == null ? Btn(first.Button, "Primary", first.Go) : Btn(first.Button, "Primary", async () => { string said = await Task.Run(first.Fix); changed = true; Go("gioca"); Say(said, true); }); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = Gap(0, 0, 0, 16); AutomationProperties.SetName(b, first.Button + ": " + first.Title); right.Children.Add(b);
             }
             var rest = new StackPanel(); right.Children.Add(rest); foreach (var x in l.Skip(1).Take(2)) { var y = x; Link_(rest, "\uE7BA", "Now", y.Title, null, null, y.Go ?? (() => Go("dentro"))); }
-            Link_(rest, "\uE9F5", "Text", w.Procs + " processi aperti", w.Thief.Length > 0 ? "Mentre giocavi lavorava " + w.Thief : null, "riduci", () => Go("mentre"));
+            Link_(rest, "\uE9F5", "Text", "Mentre giochi", w.Thief.Length > 0 ? "L'ultima volta lavorava " + w.Thief : "Cosa si chiude, cosa resta e cosa si misura", null, () => Go("mentre"));
             Link_(rest, "\uE962", "Text", "Input lag", "Quanto ritardo hanno i comandi, e la prova del mouse", null, () => Go("ritardo"));
             if (ok.Count > 0) { var row = new DockPanel { Margin = Gap(0, 14, 0, 0) }; var tick = Icon("\uE73E", 15, "Good"); tick.Width = 38; tick.TextAlignment = TextAlignment.Left; tick.VerticalAlignment = VerticalAlignment.Top; tick.Margin = Gap(0, 3, 0, 0); row.Children.Add(tick); row.Children.Add(T("A posto: " + string.Join(", ", ok.ToArray()) + ".", 14.5, "Muted", false)); right.Children.Add(row); }
         }
@@ -86,15 +89,17 @@ namespace OkCapoApp
         // Le voci della scheda video nella pagina del gioco.
         void CardRows(Panel left, Boost b)
         {
-            if (b.Card == null && b.Strong == null && !b.Busy) return; var c = Card(left, "Scheda video"); if (b.Busy) Row(c, "C'è già un profilo per questo gioco", "Nel Pannello di controllo NVIDIA qualcuno ha già scelto le impostazioni di questo gioco: le lascio come sono.", null);
+            if (b.Card == null && b.Strong == null && !b.Busy && !b.Yours) return; var c = Card(left, "Scheda video"); if (b.Busy) Row(c, "C'è già un profilo per questo gioco", "Nel Pannello di controllo NVIDIA qualcuno ha già scelto le impostazioni di questo gioco: le lascio come sono.", null);
             Action<Mod, bool, string> add = (m, on, more) => Row(c, m.Title, m.Info + " " + more, Toggle(m.Title, on, want => { m.Set(want); changed = true; return null; }, m.IsOn, want => (want ? "Fatto: " : "Annullato: ") + m.Title + ". Vale dalla prossima volta che apri il gioco."));
-            if (b.Strong != null) add(b.Strong, b.StrongOn, ""); if (b.Card != null) add(b.Card, b.CardOn, "Dà soprattutto immagini più regolari e meno ritardo, non tanti FPS in più. Mentre giochi la scheda consuma e scalda un po' di più. Vale dalla prossima volta che apri il gioco.");
+            if (b.Yours) Row(c, Icon("\uE7BA", 18, "Warn"), Shield.Yours[0], Shield.Yours[1], null);
+            if (b.Shed) { var shed = b.Card; Row(c, Icon("\uE7BA", 18, "Warn"), shed.Title, shed.Info + " Vale dalla prossima volta che apri il gioco.", Btn("Togli", "Ghost", async () => { await Task.Run(() => shed.Set(true)); changed = true; Go("dentro"); Say("Fatto: bassa latenza NVIDIA tolta. Vale dalla prossima volta che apri il gioco.", true); })); }
+            if (b.Strong != null) add(b.Strong, b.StrongOn, ""); if (b.Card != null && !b.Shed) add(b.Card, b.CardOn, (b.Guarded ? "Dà soprattutto immagini più regolari, non tanti FPS in più." : "Dà soprattutto immagini più regolari e meno ritardo, non tanti FPS in più.") + " Mentre giochi la scheda consuma e scalda un po' di più. Vale dalla prossima volta che apri il gioco.");
         }
-        // Quando frena la scheda video: la strada ufficiale per chiederle di piu. Solo sui PC fissi.
-        void TuningRow(Panel c, string id, string card)
+        // La strada ufficiale per chiedere di piu alla scheda video. Se conviene lo decide Gate.Worth, non questa riga.
+        void TuningRow(Panel c, string card)
         {
-            if (System.Windows.Forms.SystemInformation.PowerStatus.BatteryChargeStatus != System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) return; var t = Force.Tuning(card); if (t == null) return; int tight; int.TryParse(Store.Pref("corrente|" + id, ""), out tight);
-            Row(c, "Puoi chiedere di più alla scheda video", (tight > 0 ? "Per il " + tight + "% della partita era ferma al suo limite di corrente. " : "") + t[0] + " Gioca prima e dopo: ti dico io se è cambiato davvero.", Btn("Apri la pagina", "Ghost", () => Launch(t[1])));
+            var t = Gate.For(card); if (t == null) return; const string title = "Puoi chiedere di più alla scheda video";
+            Row(c, title, t.Info, Side(Btn("Come si fa", "Ghost", () => Steps(title, t.Why, t.Steps, t.Link, t.LinkText)), Btn("Già fatto", "Plain", () => { Store.SetPref(Gate.Done, card); Go("partita"); Say("Va bene, per questa scheda non te lo dico più.", true); })));
         }
 
         // Cosa guarda, cosa cambia, cosa non tocca mai. Le stesse parole al primo avvio e in Impostazioni.

@@ -16,16 +16,17 @@
 
 ## Cosa fa
 
-- **Controlla:** una cinquantina di controlli su componenti, Windows, salute, rete e giochi. Mentre controlla guarda e basta, non cambia niente.
-- **Migliora:** propone le modifiche che servono a quel PC e spiega ognuna in parole semplici. Decidi tu quali fare.
+- **Controlla:** più di sessanta controlli su componenti, Windows, salute, rete, giochi, mouse, tastiera e schermi. Mentre controlla guarda e basta, non cambia niente.
+- **Migliora:** propone le modifiche che servono a quel PC e spiega ognuna in parole semplici. Decidi tu quali fare. Se glielo permetti, dalle volte dopo le fa da sola appena finisce il controllo: si spegne in Impostazioni.
 - **Torna indietro:** prima di cambiare un'impostazione scrive com'era. Dalla pagina Cronologia si rimette tutto a posto, una voce alla volta o insieme.
 - **Aiuta quando giochi:** mette in silenzio i programmi in sottofondo e, se vuoi, chiude quelli che scegli tu. Quando esci li rimette normali.
 - **Prepara la scheda video:** se vuoi, imposta il driver NVIDIA per un gioco solo e, sui PC con due schede, fa usare quella potente. Si annulla.
 - **Guarda le impostazioni dei giochi:** le legge e dice cosa cambiare e perché. Cambia i file solo di FiveM e Minecraft, se premi tu il pulsante, e si annulla.
+- **Mette le foto ai giochi:** usa quelle già sul PC e, se vuoi, prende dal negozio ufficiale quelle che mancano. Puoi anche sceglierne una tua.
 - **Misura:** conta gli FPS veri, dice cosa frena il gioco, trova gli scatti e spiega il motivo probabile dei cali. Il ritardo dei comandi è una stima, e lo dice.
 - **Spiega cosa è andato storto:** se un gioco si chiude da solo, se il PC si spegne mentre giochi o, se accendi "Guarda anche la rete", quando la rete salta: dopo ti dice cosa è stato, per quello che si può sapere.
 - **Pulisce:** cancella solo file che i programmi rifanno da soli. Questi non tornano, e l'app lo dice prima.
-- **Prova la rete:** dice se il problema è il PC, il Wi-Fi o la linea. Non chiede mai la password del router.
+- **Prova la rete:** dice se il problema è il PC, il Wi-Fi o la linea. Riconosce da sola antenne che mancano, scheda che si blocca, rete lenta e canale affollato. Non chiede mai la password del router.
 
 ## Cosa non fa
 
@@ -37,7 +38,7 @@
 
 ## Cosa cambia nel PC
 
-Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs), quelle del piano energetico in [`src/Brakes.cs`](src/Brakes.cs). La risoluzione dello schermo e dei giochi non viene mai cambiata.
+La prima volta ogni modifica parte solo dopo la tua conferma. Se nella lista lasci la spunta su "D'ora in poi fallo da solo", dopo i controlli successivi OkCapo fa da sola quelle che ti proporrebbe già scelte. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs), quelle del piano energetico in [`src/Brakes.cs`](src/Brakes.cs). La risoluzione dello schermo e dei giochi non viene mai cambiata.
 
 ## Come si installa e come si toglie
 
@@ -51,7 +52,7 @@ Per toglierlo: Impostazioni di OkCapo, poi "Disinstalla", oppure App installate 
 
 ## Privacy
 
-OkCapo non manda i tuoi dati a nessuno. Una volta al giorno chiede a questa pagina qual è l'ultima versione: è una spunta all'inizio, e si spegne in Impostazioni. C'è anche un conteggio anonimo, spento finché non lo accendi tu. Tutto è spiegato in [PRIVACY.md](PRIVACY.md).
+OkCapo non manda i tuoi dati a nessuno. Una volta al giorno chiede a questa pagina qual è l'ultima versione: è una spunta all'inizio, e si spegne in Impostazioni. Se lasci accesa la voce "Foto dei giochi", chiede ai negozi ufficiali le copertine che non trova sul PC: il negozio vede quale gioco è stato chiesto e, come ogni sito, il tuo indirizzo internet. Mai il tuo nome. C'è anche un conteggio anonimo, spento finché non lo accendi tu. Tutto è spiegato in [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
@@ -77,6 +78,8 @@ Il programma finisce in `pronto`, lo zip in `per-gli-amici`. Con `build.ps1 -Pro
 
 [GPL 3.0](LICENSE). I caratteri Barlow e IBM Plex Mono hanno la loro licenza, SIL Open Font License, in [`src/caratteri`](src/caratteri).
 
+Le immagini e i nomi dei giochi sono dei loro proprietari. OkCapo non è collegata a Steam, Epic, Microsoft, Riot, Rockstar o altri, e non è approvata da loro. Dentro OkCapo non ci sono immagini di giochi.
+
 ---
 
 ## English summary
@@ -92,6 +95,7 @@ OkCapo is a free, open source PC check-up tool for Windows 10 and 11, with an It
 - Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and never updates itself on its own: it tells you when a new version is out and installs it only when you press "Aggiorna", after checking its signature.
 - Reads only the security status that Windows itself reports (for example, whether the antivirus is on). It does not scan for or exploit vulnerabilities.
 - Uninstall from the app's Settings page or from Windows "Installed apps".
-- Sends no personal data. Once a day it asks this GitHub page for the latest version number (a check box shown during setup, can be turned off). An anonymous usage count is opt-in: see [PRIVACY.md](PRIVACY.md).
+- Sends no personal data. Once a day it asks this GitHub page for the latest version number (a check box shown during setup, can be turned off). If the "Foto dei giochi" box is left on, it asks the official stores (Steam, Epic, Microsoft, GOG) for game covers it does not find on the PC; the store sees which game was requested and the IP address, nothing else. An anonymous usage count is opt-in: see [PRIVACY.md](PRIVACY.md).
+- Game names and pictures belong to their owners. OkCapo is not affiliated with or endorsed by Steam, Epic, Microsoft, Riot, Rockstar or others, and ships no game pictures.
 
 **Code signing policy:** releases are **not signed yet**. The project is applying for free code signing provided by SignPath.io, certificate by SignPath Foundation. Releases to be signed are built by GitHub Actions from this repository. Author, reviewer and approver: the repository owner. Privacy policy: [PRIVACY.md](PRIVACY.md).

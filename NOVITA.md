@@ -1,5 +1,38 @@
 # Novità di OkCapo
 
+## 4.8
+
+La più grande finora: misura da sola cosa ti aiuta, abbassa i processi con un clic e ha i consigli giusti per ogni gioco.
+
+- **Abbassa i processi.** Un pulsante solo, in "Mentre giochi" e nella pagina Gioca: chiude i programmi che non ti servono e te li riapre alla fine. Ti dice quanti processi ha chiuso davvero, quanta memoria ha liberato, chi è rimasto aperto e perché. Te lo chiede una volta sola, poi dalla partita dopo lo fa da solo. Non tocca FiveM, le chiamate, la musica accesa e l'antivirus. I negozi di giochi e WhatsApp li riapri tu.
+- **Chiude senza farti perdere niente.** Prima guarda chi sta suonando, chi è in chiamata, chi scarica e chi ti sta chiedendo una cosa: quelli restano aperti e ti dice perché. Chrome si chiude dal suo comando Esci e a fine partita torna con le stesse pagine, tranne quelle in incognito.
+- **Il Wi-Fi si controlla da solo.** OkCapo capisce se mancano le antenne, se la scheda si blocca spesso, se sei rimasto sulla rete lenta o se i vicini usano il tuo stesso canale, e ti dice quale mettere nel router. I nomi delle reti non li mostra e non li manda.
+- **Mouse, tastiera e schermi nel controllo.** OkCapo riconosce i modelli, ti dice se il mouse parla abbastanza spesso con il PC, se qualcosa è in Bluetooth quando non conviene e chi pensa ai suoi aggiornamenti. Da sola tiene sveglie le prese USB con la corrente attaccata, rende più pronta la tastiera e toglie la finestra che si apre premendo cinque volte Maiusc. Per gli schermi ti dice quali voci guardare nel loro menu.
+- **Dopo il controllo sistema da sola.** La prima volta vedi la lista e scegli. Se vuoi, dalle volte dopo OkCapo fa subito quello che ti proporrebbe con la spunta. Quello che annulli tu non te lo rimette, e il livello di grafica che hai scelto per FiveM resta il tuo. Tutto si annulla in Cronologia, tranne i file cancellati: se hai FiveM quelli te li chiede sempre.
+- **Giochi che non apri da tanto.** Il controllo trova i giochi di Steam fermi da più di tre mesi e quanto occupano. Scegli tu quali togliere, e Steam ti chiede conferma. GTA V non lo propone se hai FiveM, perché gli serve.
+- **Avvio più leggero con un clic.** Ferma insieme i programmi che partono da soli con Windows e non servono. Se hai FiveM lascia stare Discord e Steam.
+- **Impostazioni migliori per tutti i giochi.** OkCapo riconosce con che motore è fatto un gioco e ti dice quali voci abbassare per prime, dalla più pesante. Guarda solo i nomi dei file: non apre e non cambia niente. I giochi Riot non li guarda.
+- **Tre scelte per ogni gioco.** Più FPS, Equilibrato o Più bello, con i nomi delle voci del suo menu per più di 30 giochi. "Più bello" non abbassa mai la grafica che hai già, e "Più FPS" non alza mai quello che è già più basso. Se OkCapo non conosce un gioco te lo dice, e ti dà solo consigli che valgono quasi ovunque.
+- **Minecraft e FiveM li imposta OkCapo.** Scegli il livello e premi Applica, anche a gioco aperto: scrive tutto appena lo chiudi. Vedi voce per voce cosa ha cambiato, te lo dice se dopo qualcosa cambia, e puoi rimettere tutto com'era.
+- **Rocket League, Fortnite, Sons Of The Forest, Fall Guys, Roblox e Dead by Daylight.** OkCapo legge le impostazioni che hai adesso e ti dice cosa mettere: le cambi tu dal menu del gioco. Se l'app NVIDIA può rimettere le sue, ti avvisa.
+- **Le foto dei giochi.** Le copertine di Epic si prendono da quelle che hai già sul PC. Se una manca, OkCapo può chiederla al negozio ufficiale (Steam, Epic, Microsoft o GOG): lo scegli tu e si spegne in Impostazioni. Per i giochi Riot non chiede niente. Con il tasto destro sulla copertina metti una foto tua.
+- **Un gioco che non conosco?** "Copia per OkCapo" prepara una riga con il suo nome e quello delle sue voci di grafica, da mandare a chi fa OkCapo. Dentro non ci sono il tuo nome, il tuo PC o le tue cartelle.
+- **Rocket League.** Tolte due voci, nebbia e distorsioni: stanno nel file del gioco ma nel menu non si trovano.
+- **Consigli ricontrollati.** FiveM, GTA V, Fortnite, Marvel Rivals, Rainbow Six Siege, Battlefield 6, ARC Raiders e altri: ora parti da quello che di solito pesa di più. GTA V Enhanced ha i suoi.
+- **FiveM.** Vedi quante mod hai aggiunto, e un avviso se usi la versione Enhanced, che è ancora in prova.
+- **DLSS, FSR e XeSS per la tua scheda.** Se li trova nei file del gioco, ti dice quale va bene per la scheda video che hai.
+- **Si controlla da sola.** Una volta al mese, mentre giochi, OkCapo prova con e senza il freno agli altri programmi, a pezzi di pochi secondi, e misura. Se nel tuo gioco peggiora per due volte, per un mese non lo fa. Se non riesce a capirlo te lo dice. Se la partita finisce prima, riprende da lì la volta dopo. Non devi premere niente. Serve "Misura gli FPS" acceso.
+- **Cosa frena il gioco, mentre giochi.** Una riga ti dice se a frenare è la scheda video, il processore o un limite di FPS. Se la scheda video rallenta per un ordine che arriva da fuori, di solito dall'alimentatore, ti spiega cosa controllare.
+- **Con e senza preparare il PC, in un'immagine.** Dopo tre partite con e tre senza trovi un foglio da salvare o mandare agli amici. Se la differenza è troppo piccola lo scrive. Dentro non ci sono il tuo nome o le tue cartelle.
+- **Memoria.** La colpa va al pezzo giusto quando un componente dà errori. La prova è più forte, lascia spazio agli altri programmi e si ferma se apri un gioco. Dopo XMP o EXPO OkCapo tiene d'occhio il PC per 30 giorni.
+- **Linea.** La prova guarda anche cosa succede quando qualcuno manda file, con al massimo 20 MB di dati a caso, mai i tuoi. Se il ritardo sale trovi i passi per il router.
+- **Trucchi lasciati da altri.** Se un programma o una vecchia guida ha cambiato certi valori nascosti di Windows te lo dice. Quattro li rimette di fabbrica con un clic, e puoi tornare indietro. Quello che non capisce non lo tocca.
+- **I trucchi dei tweaker: cosa è vero.** Una pagina nuova dentro Altro.
+- **Giochi con BattlEye.** Questo antitrucchi consiglia di tenere spenta la bassa latenza NVIDIA: lì non la metto più e, se l'avevo messa io, ti propongo di toglierla.
+- **Resta accesa.** Se OkCapo vicino all'orologio si chiude per un errore, si riaccende da sola e scrive il perché.
+- **Corretto, grazie a chi l'ha provata.** Schede come la RTX 3050 usano 8 corsie di fabbrica: OkCapo non dice più che sono a metà. Se Windows è fermo da mesi ma dice che è tutto a posto, adesso te ne accorgi e vedi da quando. Ti avvisa se al driver NVIDIA mancano correzioni di sicurezza. Con due schede video dice di quale è la temperatura.
+- **La pagina sta ferma.** Dopo "Ricontrolla" resti dove stavi guardando.
+
 ## 4.7
 
 Steam si trova anche quando il PC non è in ordine.

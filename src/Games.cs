@@ -20,17 +20,22 @@ namespace OkCapoApp
         public bool Gentle;   // solo chiusura normale, mai forzata: potrebbe avere lavori aperti
         public Func<bool> Shut; // un programma qualsiasi: sa chiudersi a modo suo
         public string Shop;   // negozio di giochi: non va chiuso se il gioco parte da li
+        public bool Whole;    // si chiude tutto intero con il suo comando Esci, e tornano tutte le finestre: solo Chrome, provato dal vivo. Le finestre in incognito e le app di Chrome no
+        public bool Single;   // browser che rimette le pagine solo se aveva una finestra: con di piu non si chiude
+        public bool Pressed;  // l'ha chiesto la persona adesso, non e una chiusura che parte da sola
+        public bool Asking;   // invece di chiudersi ha fatto una domanda: forse si chiudera dopo
+        internal Func<int, bool> Only; // le prove scelgono quali processi guardare, e solo quelli
         public static readonly HeavyApp[] Known =
         {
             new HeavyApp { Title = "Discord", Names = new[] { "Discord" } },
             new HeavyApp { Title = "Spotify", Names = new[] { "Spotify" } },
             new HeavyApp { Title = "Steam", Names = new[] { "steam", "steamwebhelper" }, Shop = "Steam" },
             new HeavyApp { Title = "Epic Games", Names = new[] { "EpicGamesLauncher", "EpicWebHelper" }, Shop = "Epic Games" },
-            new HeavyApp { Title = "Google Chrome", Names = new[] { "chrome" }, Gentle = true },
-            new HeavyApp { Title = "Microsoft Edge", Names = new[] { "msedge" }, Gentle = true },
+            new HeavyApp { Title = "Google Chrome", Names = new[] { "chrome" }, Gentle = true, Whole = true },
+            new HeavyApp { Title = "Microsoft Edge", Names = new[] { "msedge" }, Gentle = true, Single = true },
             new HeavyApp { Title = "Firefox", Names = new[] { "firefox" }, Gentle = true },
-            new HeavyApp { Title = "Opera", Names = new[] { "opera" }, Gentle = true },
-            new HeavyApp { Title = "Brave", Names = new[] { "brave" }, Gentle = true },
+            new HeavyApp { Title = "Opera", Names = new[] { "opera" }, Gentle = true, Single = true },
+            new HeavyApp { Title = "Brave", Names = new[] { "brave" }, Gentle = true, Single = true },
             new HeavyApp { Title = "WhatsApp", Names = new[] { "WhatsApp", "WhatsApp.Root" } },
             new HeavyApp { Title = "Telegram", Names = new[] { "Telegram" } },
             new HeavyApp { Title = "Signal", Names = new[] { "Signal" } },
@@ -44,32 +49,41 @@ namespace OkCapoApp
         // Quelli che quasi nessuno vuole tenere aperti mentre gioca: proposti gia scelti.
         public static readonly string[] Default = { "Epic Games", "Riot Client", "Adobe Creative Cloud", "Microsoft Teams" };
 
-        List<Process> Running() { return Names.SelectMany(n => Process.GetProcessesByName(n)).ToList(); }
+        static readonly int here = Process.GetCurrentProcess().SessionId;
+        // Solo i programmi di chi sta usando il PC: non quelli di un altro utente rimasto collegato, e non i browser che un altro programma ha aperto per conto suo.
+        List<Process> Running()
+        {
+            var l = Names.SelectMany(n => Process.GetProcessesByName(n)).ToList(); var odd = Only == null && (Whole || Single) ? Door.Strange(new HashSet<int>(l.Select(p => p.Id))) : null;
+            foreach (var p in l.ToList()) { bool mine = false; try { mine = p.SessionId == here && (Only != null ? Only(p.Id) : odd == null || !odd.Contains(p.Id)); } catch (Exception) { } if (!mine) { l.Remove(p); p.Dispose(); } } return l;
+        }
         public HashSet<int> Pids() { var h = new HashSet<int>(); foreach (var p in Running()) using (p) h.Add(p.Id); return h; }
         public long Memory() { long t = 0; foreach (var p in Running()) using (p) { try { t += p.WorkingSet64; } catch (Exception) { } } return t; }
         public bool IsRunning { get { return Pids().Count > 0; } }
         // I browser tengono pezzi in sottofondo anche a finestre chiuse: per loro conta che non ci siano finestre.
         bool Closed() { var ids = Pids(); return ids.Count == 0 || Gentle && Native.Windows(ids).Count == 0; }
 
+        // Prima si chiede. Dopo sei secondi si chiude a forza solo chi non puo avere lavori aperti e non sta facendo una domanda. Chi si riapre da solo non si insegue.
         public bool Close()
         {
-            if (Shut != null) return Shut(); if (Closed()) return true;
+            Asking = false; if (Shut != null) return Shut(); if (Closed()) return true;
             if (Names[0] == "steam")
             {
                 var exe = Shops.SteamHomes().Select(h => Path.Combine(h, "steam.exe")).FirstOrDefault(File.Exists);
-                if (exe != null) { using (Process.Start(exe, "-shutdown")) { } return Wait(15000); }
+                if (exe != null) { var all = Door.Born(Pids()); using (Process.Start(exe, "-shutdown")) { } return Wait(15000, all); }
             }
-            foreach (var w in Native.Windows(Pids())) Native.AskToClose(w);
-            if (Wait(Gentle ? 6000 : 2500)) return true;
-            if (Gentle) return false;
-            foreach (var p in Running()) using (p) { try { p.Kill(); } catch (Exception) { } }
-            return Wait(4000);
+            if (Whole) return Door.Leave(this, out Asking);
+            var open = Native.Windows(Pids()); if (Single && open.Count > 1) return false; var was = Door.Born(Pids()); foreach (var w in open) Door.Send(w, 0x10, 0);
+            // Sei secondi per finire, a chi e stato chiesto. Chi non ha finestre non ha ricevuto niente: aspettare di piu allungherebbe solo l'attesa prima del gioco.
+            if (Wait(open.Count > 0 ? 6000 : 2500, was)) return true;
+            var still = Native.Windows(Pids()); Asking = Gentle ? still.Count > 0 : still.Any(w => !open.Contains(w)); // una finestra che prima non c'era e una domanda: la persona deve poter rispondere
+            if (Gentle || Asking) return false;
+            Door.Kill(was); return Wait(4000, was); // solo quelli di prima: se intanto si e riaperto da solo, il nuovo non si tocca
         }
-        bool Wait(int ms)
+        // was = quelli che c'erano prima: se sono spariti tutti e chiuso, anche se nel frattempo si e riaperto da solo.
+        bool Wait(int ms, Dictionary<int, long> was)
         {
-            var sw = Stopwatch.StartNew();
-            while (sw.ElapsedMilliseconds < ms) { if (Closed()) return true; Thread.Sleep(250); }
-            return Closed();
+            for (var sw = Stopwatch.StartNew(); sw.ElapsedMilliseconds < ms; Thread.Sleep(250)) if (Door.Left(was) == 0 || Closed()) return true;
+            return Door.Left(was) == 0 || Closed();
         }
     }
 
@@ -155,7 +169,9 @@ namespace OkCapoApp
     // Un gioco installato: dove sta, come si avvia, come si capisce se e aperto.
     public class Game
     {
+        public long Size; // quanto occupa, se il negozio lo scrive
         public string Id, Title, Source, Folder, Launch, Args, Pack, Last = ""; // Last = ultima partita segnata dal negozio, anno-mese-giorno-ora
+        public string Family; // solo Xbox: il nome intero del programma dello Store, serve a chiedere la sua copertina
         // Un gioco Riot anche se preso da Epic: il negozio resta Epic, ma non si guarda e non si misura.
         public bool IsRiot { get { return Source == "Riot" || Source == "Epic Games" && Regex.IsMatch((Title ?? "").Replace(" ", ""), "^(VALORANT|LeagueofLegends|TeamfightTactics|LegendsofRuneterra|2XKO)", RegexOptions.IgnoreCase); } }
         // Un gioco di Xbox puo mostrarsi anche con il percorso dei programmi dello Store.
@@ -267,7 +283,8 @@ namespace OkCapoApp
                     {
                         string name = Path.GetFileName(f); if (name.Equals("Launcher", StringComparison.OrdinalIgnoreCase) || name.StartsWith("UE_") || l.Any(x => string.Equals(x.Folder.TrimEnd((char)92), f, StringComparison.OrdinalIgnoreCase)) || !Directory.Exists(Path.Combine(f, ".egstore")) && !Directory.GetFiles(f, "*.manifest").Any(m => Regex.IsMatch(Path.GetFileName(m), "^[0-9A-F]{32}\\.manifest$", RegexOptions.IgnoreCase))) continue;
                         var k = Named.FirstOrDefault(x => File.Exists(Path.Combine(f, x[2]))); if (k == null && Art.MainExe(f) == null) continue; // cartella ancora vuota: lo sta scaricando
-                        l.Add(k != null ? new Game { Id = "epic:" + k[0], Title = k[1], Source = "Epic Games", Folder = f, Launch = "com.epicgames.launcher://apps/" + k[0] + "?action=launch&silent=true" } : new Game { Id = "epic:cartella-" + Regex.Replace(name.ToLowerInvariant(), @"[^\w\-]", ""), Title = Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " "), Source = "Epic Games", Folder = f, Launch = "com.epicgames.launcher://store/library" });
+                        string play = k != null ? null : Epico.App(f); // il nome con cui Epic lo avvia: con quello il gioco parte subito, senza si apre solo l'elenco
+                        l.Add(k != null ? new Game { Id = "epic:" + k[0], Title = k[1], Source = "Epic Games", Folder = f, Launch = "com.epicgames.launcher://apps/" + k[0] + "?action=launch&silent=true" } : new Game { Id = "epic:cartella-" + Regex.Replace(name.ToLowerInvariant(), @"[^\w\-]", ""), Title = Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " "), Source = "Epic Games", Folder = f, Launch = play == null ? "com.epicgames.launcher://store/library" : "com.epicgames.launcher://apps/" + play + "?action=launch&silent=true" });
                     }
                     catch (Exception) { }
             return l;
@@ -340,9 +357,10 @@ namespace OkCapoApp
         internal static void Met() { if (!Enhanced) Store.SetPref("fivem-enhanced", DateTime.Now.ToString("yyyyMM", CultureInfo.InvariantCulture)); }
         static readonly Encoding Bytes = Encoding.GetEncoding(28591); // un byte = un carattere: il resto del file resta identico
 
+        // Le ombre nel menu partono da 1 (Normale): chi ha gia 0 se lo tiene.
         public static readonly Dictionary<string, string> Low = new Dictionary<string, string>
         {
-            { "Tessellation", "0" }, { "LodScale", "0" }, { "PedLodBias", "0" }, { "VehicleLodBias", "0" }, { "ShadowQuality", "0" },
+            { "Tessellation", "0" }, { "LodScale", "0" }, { "PedLodBias", "0" }, { "VehicleLodBias", "0" }, { "ShadowQuality", "1" },
             { "ReflectionQuality", "0" }, { "ReflectionMSAA", "0" }, { "SSAO", "0" }, { "AnisotropicFiltering", "0" }, { "MSAA", "0" },
             { "TextureQuality", "0" }, { "ParticleQuality", "0" }, { "WaterQuality", "0" }, { "GrassQuality", "0" }, { "ShaderQuality", "0" },
             { "Shadow_SoftShadows", "0" }, { "UltraShadows_Enabled", "false" }, { "Shadow_ParticleShadows", "false" }, { "Shadow_LongShadows", "false" },
@@ -385,7 +403,7 @@ namespace OkCapoApp
             foreach (var x in Low)
             {
                 string name = x.Key, low = x.Value, now = Read(name); if (now == null || !Regex.IsMatch(now, @"^[^""<>]{0,200}$")) continue;
-                slots.Add(new Slot { Id = name, On = low == "0" && now.IndexOf('.') >= 0 ? "0.000000" : low, Off = now, Get = () => Read(name), Put = v => Write(name, v), Is = v => v != null && Equal((string)v, low), Like = (p, q) => p is string && q is string && Equal((string)p, (string)q) });
+                slots.Add(new Slot { Id = name, On = low == "0" && now.IndexOf('.') >= 0 ? "0.000000" : low, Off = now, Get = () => Read(name), Put = v => Write(name, v), Is = v => v != null && (Equal((string)v, low) || name == "ShadowQuality" && Equal((string)v, "0")), Like = (p, q) => p is string && q is string && Equal((string)p, (string)q) });
             }
             if (slots.Count == 0) return null;
             return new Mod
@@ -406,11 +424,6 @@ namespace OkCapoApp
         {
             const string key = "TextureQuality"; int n; if (!HasSettings || !int.TryParse(Read(key), out n) || n < 1 || n > 5) return null; string want = (n - 1).ToString(CultureInfo.InvariantCulture); var all = Graphics(); if (all == null) return null; var s = all.Slots.FirstOrDefault(x => x.Id == key); if (s == null) return null;
             s.On = want; s.Is = v => { int x; return int.TryParse(v as string, out x) && x < n; }; return new Mod { Id = Id, Group = "FiveM", Title = "Texture di FiveM un gradino più basse", Info = all.Info, Before = all.Before, Slots = new[] { s } };
-        }
-        public static string Screen()
-        {
-            Func<string, string> v = n => Read(n) ?? "?";
-            return v("ScreenWidth") + "×" + v("ScreenHeight") + " a " + v("RefreshRate") + " Hz, " + (v("Windowed") == "0" ? "schermo intero" : "in finestra") + ", V-Sync " + (v("VSync") == "0" ? "spento" : "acceso");
         }
     }
 }

@@ -42,13 +42,6 @@ namespace OkCapoApp
         }
         public static string CpuId { get { return Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? ""; } }
 
-        // La strada ufficiale per portare la scheda video oltre il normale: la fa il produttore, non OkCapo.
-        public static string[] Tuning(string card)
-        {
-            if (Regex.IsMatch(card ?? "", "NVIDIA|GeForce|RTX|GTX", RegexOptions.IgnoreCase)) return new[] { "NVIDIA ha una regolazione automatica: prova la tua scheda da sola, in 10-20 minuti, e la porta un po' più su. Dice che non danneggia la scheda e non toglie la garanzia. Nell'app NVIDIA apri Sistema, poi Prestazioni, e accendi la regolazione automatica. Se poi un gioco si chiude da solo, spegnila.", "https://www.nvidia.com/it-it/software/nvidia-app/" };
-            if (Regex.IsMatch(card ?? "", "AMD|Radeon", RegexOptions.IgnoreCase)) return new[] { "AMD ha una regolazione automatica dentro AMD Software: apri Prestazioni, poi la parte di regolazione (“Tuning”). Prova prima “Undervolt GPU”: scalda meno e di solito tiene meglio la velocità. Se non la trovi, la tua scheda non la prevede. Se poi un gioco si chiude da solo, torna a “Default”.", "https://www.amd.com/en/products/software/adrenalin.html" };
-            return null;
-        }
 
         // Sui PC con due schede video: dice a Windows di usare quella potente per questo gioco. E la stessa scelta di Impostazioni, Schermo, Grafica.
         const string Prefs = @"Software\Microsoft\DirectX\UserGpuPreferences";

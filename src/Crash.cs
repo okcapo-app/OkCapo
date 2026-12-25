@@ -34,7 +34,7 @@ namespace OkCapoApp
         }
         // Windows non dice in quale pezzo, o dice solo un pezzo suo che usano tutti: allora non si accusa nessuno.
         bool Blind { get { return (Kind == "gioco" || Kind == "fivem") && (Module.Length == 0 || Regex.IsMatch(Module, @"^(unknown$|ntdll|kernelbase|kernel32|ucrtbase|msvcp|vcruntime)", RegexOptions.IgnoreCase)); } }
-        const string Button = "pulsante";
+        internal const string Button = "pulsante";
         public string Why
         {
             get

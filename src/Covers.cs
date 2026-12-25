@@ -11,10 +11,15 @@ using System.Windows.Media.Imaging;
 
 namespace OkCapoApp
 {
-    // Le immagini dei giochi. Si leggono da quelle che ogni gioco ha gia messo su questo PC: dentro OkCapo non ce n'e nessuna, perche sono dei loro autori.
+    // Dove stanno le immagini di un gioco su questo PC, dalla migliore: copertina, larga, larga ma piccola, nome disegnato.
+    internal class Spots { internal readonly List<string> Cover = new List<string>(), Wide = new List<string>(), Thin = new List<string>(); internal string Logo; internal bool Spoken; } // Spoken = chi l'ha fatta ci mette sempre il nome del gioco: Epic lo chiede a tutti, e Roblox fa lo stesso
+
+    // Le immagini dei giochi. Prima quelle che ogni gioco ha gia messo su questo PC, poi quelle prese dal negozio ufficiale (Foto.cs): dentro OkCapo non ce n'e nessuna, perche sono dei loro autori.
     public class Art
     {
         public BitmapSource Scene, Cover, Logo, Face; public Color Tint = Amber; // Scene = larga, Cover = in piedi, Logo = il nome disegnato
+        public bool Titled, Own, Named; // Titled = la copertina ha gia il nome scritto dentro; Own = l'ha scelta la persona; Named = il nome sta anche nell'immagine larga
+        internal bool Speaks { get { return Scene != null ? Named : Cover != null && Titled; } } // l'immagine grande dice gia come si chiama il gioco: non si riscrive accanto
         public static readonly Color Amber = Color.FromRgb(0xF0, 0xA6, 0x3C);
         static readonly Dictionary<string, Art> seen = new Dictionary<string, Art>();
         static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
@@ -23,17 +28,35 @@ namespace OkCapoApp
         // In memoria resta una sola immagine larga, quella del gioco scelto: tutte insieme occuperebbero piu di 60 MB, proprio quelli che servono al gioco.
         static Art last; static string lastId;
         public static void Forget() { lock (seen) { seen.Clear(); last = null; lastId = null; } }
+        // Una foto sola e cambiata: le altre restano in memoria.
+        internal static void Drop(string id) { lock (seen) { seen.Remove(id); if (lastId == id) { last = null; lastId = null; } } }
         public static Art Of(Game g) { return Of(g, false); }
         public static Art Of(Game g, bool wide)
         {
             if (g == null) return new Art(); lock (seen) { Art a; if (wide && last != null && lastId == g.Id) return last; if (!wide && seen.TryGetValue(g.Id, out a)) return a; }
-            var n = new Art(); try { if (g.Id == "fivem") Cfx(n); else if (g.Id.StartsWith("minecraft")) Craft(n); else if (g.Id.StartsWith("steam:")) Steam(n, g.Id.Substring(6)); } catch (Exception e) { Store.Log("Immagini di " + g.Title + " non lette: " + e.Message); }
-            if (n.Cover == null && n.Scene != null) n.Cover = Cut(n.Scene, 0.35, 0, 0.3); if (n.Cover == null) try { n.Face = IconOf(g.Launch != null && g.Launch.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(g.Launch) ? g.Launch : MainExe(g.Folder)); } catch (Exception) { }
-            if (g.Id != "fivem" && !g.Id.StartsWith("minecraft") && (n.Cover ?? n.Face) != null) n.Tint = Lively(n.Cover ?? n.Face); var small = new Art { Cover = n.Cover, Logo = n.Logo, Face = n.Face, Tint = n.Tint }; lock (seen) { seen[g.Id] = small; if (!wide) return small; last = n; lastId = g.Id; } return n;
+            var n = new Art(); try { if (Foto.IconOnly(g.Id)) { } else if (g.Id == "fivem") Cfx(n); else if (g.Id.StartsWith("minecraft")) Craft(n); else Fill(n, On(g), wide); } catch (Exception e) { Store.Log("Immagini di " + g.Title + " non lette: " + e.Message); }
+            if (!Foto.IconOnly(g.Id)) { var own = File_(Foto.Mine(g.Id, false), 330); if (own != null) { n.Cover = own; n.Own = true; n.Titled = false; var big = wide ? File_(Foto.Mine(g.Id, true), 1600) : null; if (big != null) { n.Scene = big; n.Named = false; } } } // quella scelta dalla persona vince su tutte
+            if (n.Cover == null && n.Scene != null) n.Cover = Cut(n.Scene, 0.35, 0, 0.3); if (n.Cover == null) try { n.Face = IconOf(g.Launch != null && g.Launch.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(g.Launch) ? g.Launch : MainExe(g.Folder)); if (n.Face == null && g.Id == "minecraft") n.Face = Cube(); } catch (Exception) { }
+            if (g.Id != "fivem" && !g.Id.StartsWith("minecraft") && (n.Cover ?? n.Face) != null) n.Tint = Lively(n.Cover ?? n.Face); var small = new Art { Cover = n.Cover, Logo = n.Logo, Face = n.Face, Tint = n.Tint, Titled = n.Titled, Own = n.Own }; lock (seen) { seen[g.Id] = small; if (!wide) return small; last = n; lastId = g.Id; } return n;
         }
+        static void Fill(Art a, Spots p, bool wide)
+        {
+            a.Cover = First(p.Cover, 330); a.Titled = a.Cover != null; if (wide || a.Cover == null) { a.Scene = First(p.Wide, 1600); if (a.Scene != null) a.Named = p.Spoken && a.Scene.PixelWidth < a.Scene.PixelHeight * 2.2; else { a.Scene = First(p.Thin, 1600); a.Named = a.Scene != null; } } var logo = File_(p.Logo, 640); if (logo != null) a.Logo = Trim(logo);
+        }
+        static BitmapSource First(IEnumerable<string> files, int width) { foreach (var f in files) { var b = File_(f, width); if (b != null) return b; } return null; } // una che non si apre (AVIF) si salta senza dire niente
+        // Dei giochi Riot non si cerca niente. Per quelli di altri negozi si guarda anche se la foto c'e gia nella cartella di Steam.
+        internal static Spots On(Game g)
+        {
+            var p = new Spots { Spoken = g != null && (g.Id.StartsWith("epic:") || g.Id == "roblox") }; if (Foto.Riot(g)) return p; Action<Action> safe = a => { try { a(); } catch (Exception) { } }; string n = null; safe(() => n = Foto.Number(g));
+            if (g.Id.StartsWith("epic:")) safe(() => Epico.Into(p, g)); if (g.Id.StartsWith("battlenet:")) safe(() => Bnet.Into(p, g.Id.Substring(10))); if (n != null) safe(() => { var s = new Spots(); Steam(s, n); p.Cover.AddRange(s.Cover); p.Wide.InsertRange(0, s.Wide); p.Thin.AddRange(s.Thin); p.Logo = s.Logo; }); Foto.Into(p, g.Id); return p; // le larghe di Steam sono senza nome: vengono prima
+        }
+        // Cosa manca davvero: 1 = la copertina, 2 = quella larga. Conta solo una foto che si apre.
+        internal static int Missing(Game g) { var p = On(g); return (First(p.Cover, 48) == null ? 1 : 0) | (First(p.Wide, 48) == null ? 2 : 0); }
         // Senza una copertina si usa l'icona grande del programma del gioco.
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint PrivateExtractIconsW(string file, int index, int w, int h, IntPtr[] icons, uint[] ids, uint n, uint flags);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+        // Il Minecraft dello Store si avvia senza un programma da guardare: la sua icona sta nella cartella del launcher.
+        static BitmapSource Cube() { return Shops.XboxHomes().Select(h => Path.Combine(h, @"Minecraft Launcher\Content")).Select(d => File_(Path.Combine(d, "SmallLogo.altform-unplated_targetsize-256.png"), 256) ?? IconOf(Path.Combine(d, "Minecraft.exe"))).FirstOrDefault(b => b != null); }
         static BitmapSource IconOf(string exe)
         {
             if (exe == null || !File.Exists(exe)) return null; var h = new IntPtr[1]; if (PrivateExtractIconsW(exe, 0, 256, 256, h, new uint[1], 1, 0) != 1 || h[0] == IntPtr.Zero) return null;
@@ -51,6 +74,23 @@ namespace OkCapoApp
             var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelWidth = width; b.StreamSource = s; b.EndInit(); b.Freeze(); return b;
         }
         static BitmapSource File_(string path, int width) { if (path == null || !File.Exists(path) || new FileInfo(path).Length > 40L << 20) return null; try { using (var s = new MemoryStream(File.ReadAllBytes(path))) return Load(s, width); } catch (Exception) { return null; } }
+        // Una macchia di colori presa dall'immagine: dietro alla foto intera riempie il resto della testata. Pesa pochi byte.
+        internal static BitmapSource Haze(BitmapSource s) { BitmapSource c = new TransformedBitmap(s, new ScaleTransform(9.0 / s.PixelWidth, 5.0 / s.PixelHeight)); c = new WriteableBitmap(new FormatConvertedBitmap(c, PixelFormats.Bgr24, null, 0)); c.Freeze(); return c; }
+        // Una foto arrivata da fuori: prima si guarda quanto e grande senza aprirla, poi si apre gia rimpicciolita. Mai ingrandita.
+        internal static BitmapSource Decode(byte[] all, int width, int most)
+        {
+            int w, h; using (var s = new MemoryStream(all)) { var f = BitmapDecoder.Create(s, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0]; w = f.PixelWidth; h = f.PixelHeight; } if (w < 1 || h < 1 || w > most || h > most) throw new InvalidDataException("misure"); using (var s = new MemoryStream(all)) return Load(s, Math.Min(w, width));
+        }
+        // Le foto del telefono sono spesso coricate, con scritto dentro come girarle.
+        internal static BitmapSource Upright(BitmapSource b, byte[] all)
+        {
+            int turn = 0; try { using (var s = new MemoryStream(all)) { var m = BitmapDecoder.Create(s, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0].Metadata as BitmapMetadata; object o = m == null ? null : m.GetQuery("/app1/ifd/{ushort=274}"); int k = o == null ? 1 : Convert.ToInt32(o); turn = k == 3 ? 180 : k == 6 ? 90 : k == 8 ? 270 : 0; } } catch (Exception) { } if (turn == 0) return b; var t = new TransformedBitmap(b, new RotateTransform(turn)); t.Freeze(); return t;
+        }
+        // Il pezzo centrale con la forma chiesta (larghezza divisa altezza). In una foto in piedi si tiene un po' piu in alto: li di solito c'e il soggetto.
+        internal static BitmapSource Middle(BitmapSource s, double shape, int width)
+        {
+            int w = s.PixelWidth, h = s.PixelHeight, cw = Math.Max(1, Math.Min(w, (int)Math.Round(h * shape))), ch = Math.Max(1, Math.Min(h, (int)Math.Round(cw / shape))); BitmapSource c = new CroppedBitmap(s, new System.Windows.Int32Rect((w - cw) / 2, (int)((h - ch) * 0.35), cw, ch)); if (cw > width) c = new TransformedBitmap(c, new ScaleTransform((double)width / cw, (double)width / cw)); c = new FormatConvertedBitmap(c, PixelFormats.Bgr24, null, 0); c = new WriteableBitmap(c); c.Freeze(); return c;
+        }
         static BitmapSource Zipped(string zip, Func<ZipArchiveEntry, bool> which, int width)
         {
             if (zip == null || !File.Exists(zip)) return null;
@@ -85,11 +125,12 @@ namespace OkCapoApp
             var c = new FormatConvertedBitmap(s, PixelFormats.Bgra32, null, 0); int w = c.PixelWidth, h = c.PixelHeight, l = w, t = h, r = -1, b = -1; var px = new byte[w * h * 4]; c.CopyPixels(px, w * 4, 0);
             for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 24) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; } if (r < l || b < t) return null; var k = new CroppedBitmap(c, new System.Windows.Int32Rect(l, t, r - l + 1, b - t + 1)); k.Freeze(); return k;
         }
-        static void Steam(Art a, string app)
+        // Steam a volte mette la lingua o la misura nel nome del file: prima quella italiana, poi quella senza lingua, poi le altre.
+        static void Steam(Spots p, string app)
         {
             if (!Regex.IsMatch(app, @"^\d{1,12}$")) return; var dir = Shops.SteamHomes().Select(h => Path.Combine(h, @"appcache\librarycache", app)).FirstOrDefault(Directory.Exists); if (dir == null) return;
-            var all = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories).Where(f => f.IndexOf("blur", StringComparison.OrdinalIgnoreCase) < 0).ToList(); Func<string[], string> pick = names => names.Select(n => all.FirstOrDefault(f => Path.GetFileName(f).Equals(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(f => f != null);
-            a.Scene = File_(pick(new[] { "library_hero.jpg", "library_header.jpg", "header.jpg" }), 1600); a.Cover = File_(pick(new[] { "library_600x900.jpg", "library_capsule.jpg" }), 330); var logo = File_(pick(new[] { "logo.png" }), 640); if (logo != null) a.Logo = Trim(logo);
+            var all = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories).Where(f => f.IndexOf("blur", StringComparison.OrdinalIgnoreCase) < 0).ToList(); Func<string, IEnumerable<string>> pick = shape => all.Select(f => new { F = f, M = Regex.Match(Path.GetFileName(f), shape, RegexOptions.IgnoreCase) }).Where(x => x.M.Success).OrderBy(x => { string t = Regex.Replace(x.M.Groups[2].Value.ToLowerInvariant(), "_2x", ""); return (t == "_italian" ? 0 : t.Length == 0 ? 1 : 2) * 2 + (Regex.IsMatch(x.M.Groups[1].Value, "^(capsule|)$", RegexOptions.IgnoreCase) ? 1 : 0); }).Select(x => x.F);
+            p.Wide.AddRange(pick(@"^library_(hero)((?:_[a-z0-9_]+)?)\.(?:jpg|png)$").Take(3)); p.Thin.AddRange(pick(@"^(library_|)header((?:_[a-z0-9_]+)?)\.jpg$").Take(3)); p.Cover.AddRange(pick(@"^library_(600x900|capsule)((?:_[a-z0-9_]+)?)\.(?:jpg|png)$").Take(3)); if (p.Logo == null) p.Logo = pick(@"^(logo)((?:_[a-z0-9_]+)?)\.png$").FirstOrDefault();
         }
         // Il colore piu vivo della copertina, portato alla stessa luce per tutti: sopra ci va una scritta scura.
         static Color Lively(BitmapSource s)

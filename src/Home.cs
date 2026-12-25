@@ -59,7 +59,7 @@ namespace OkCapoApp
         TextBlock Fresh(StackPanel side, int n)
         {
             dialBig.Text = n.ToString(It); dialSmall.Text = "controlli da fare"; var h = H("Vediamo come sta il tuo PC", 42); side.Children.Add(h);
-            var t = T("Faccio " + n + " controlli su componenti, Windows, sicurezza, rete e giochi. Durante la scansione guardo e basta: non cambio niente.", 17, "OnBand", false); t.Margin = Gap(0, 12, 0, 26); t.MaxWidth = 470; t.HorizontalAlignment = HorizontalAlignment.Left; side.Children.Add(t);
+            var t = T("Faccio " + n + " controlli su componenti, Windows, sicurezza, rete, giochi, mouse, tastiera e schermi. Mentre controllo guardo e basta. " + (After == "si" ? "Poi sistemo da solo quello che si può annullare." : "Poi ti faccio vedere cosa posso sistemare io."), 17, "OnBand", false); t.Margin = Gap(0, 12, 0, 26); t.MaxWidth = 470; t.HorizontalAlignment = HorizontalAlignment.Left; side.Children.Add(t);
             var b = Btn("Controlla il PC", "Big", () => StartScan()); b.HorizontalAlignment = HorizontalAlignment.Left; side.Children.Add(b);
             int old; if (int.TryParse(Store.Pref("voto", ""), out old)) { var was = T("L'ultima volta il voto era " + old + " su 100.", 15, "OnBand", false); was.Margin = Gap(0, 12, 0, 0); side.Children.Add(was); } return h;
         }
@@ -140,7 +140,21 @@ namespace OkCapoApp
             t.Tick += (s, e) => { double k = Math.Min(1, (Environment.TickCount - start) / 650.0); k = 1 - Math.Pow(1 - k, 3); big.Text = ((int)Math.Round(to * k)).ToString(It); if (k >= 1) t.Stop(); }; big.Text = "0"; t.Start();
         }
 
-        async Task StartScan()
+        // Cosa fare quando il controllo finisce: "si" sistema da solo, "no" aspetta che la persona prema, vuoto = non gliel'abbiamo ancora chiesto.
+        internal static string After { get { return Store.Pref("sistema-da-solo", ""); } set { Store.SetPref("sistema-da-solo", value.Length == 0 ? null : value); } }
+        async Task AfterScan(ScanResult r)
+        {
+            try
+            {
+                if (After == "no" || !r.Plan.Any(x => x.Checked && !x.Done)) return; await Task.Delay(Calm ? 400 : 2600); // prima si guarda il voto
+                Func<bool> still = () => last == r && Here == "pc" && !scanning && !working && asking == null; if (!still()) return; if (After.Length == 0) { await ShowPlan(); return; }
+                bool five = FiveM.Installed; var mine = await Task.Run(() => r.Plan.Where(x => x.Alone(five) && !Already(x)).ToList()); if (mine.Count == 0) return;
+                if (await Task.Run(() => FiveM.IsRunning || r.Pc.Games.Any(g => g.IsRunning))) { Say("C'è un gioco aperto: sistemo quando l'hai chiuso. Premi Ricontrolla dopo la partita.", null); return; }
+                if (still()) await DoPlan(mine);
+            }
+            catch (Exception e) { Say(Plain(e), false); }
+        }
+        async Task StartScan(bool alone = false)
         {
             if (scanning || Busy()) return;
             int n = Scanner.Checks.Count; scanning = true; diary.Clear(); clock = System.Diagnostics.Stopwatch.StartNew(); logo.Lavora(0, n); nowText = "Comincio dai componenti."; states = new Level[n]; tips = new string[n]; stop = new CancellationTokenSource(); Say("Scansione in corso: leggo soltanto, non cambio niente.", null); Go("pc");
@@ -149,11 +163,11 @@ namespace OkCapoApp
             {
                 if (states != st || !scanning) return; st[i] = level; tp[i] = level == Level.Running ? null : text; if (level == Level.Running) nowText = "Guardo: " + text + "."; if (dial != null) dial.Mark_(i, level, tp[i]); if (Over(level)) Write(new Entry { At = clock.Elapsed.TotalSeconds, Check = i, Level = level, Text = text }); Progress();
             }));
-            try { r = await Task.Run(() => Scanner.Run(mark, token)); } catch (Exception e) { err = Plain(e); }
+            MouseMeter.Listen(Win); try { r = await Task.Run(() => Scanner.Run(mark, token)); } catch (Exception e) { err = Plain(e); } MouseMeter.Hush_();
             scanning = false; diaryBox = null; dialNow = null; dialBar = null; zones.Clear(); logo.Finito(r != null);
             if (r == null) { states = null; if (last != null) { states = last.States; tips = last.Tips; } Say(err ?? "Scansione fermata. Non è cambiato niente.", err == null ? (bool?)null : false); }
             else { states = r.States; tips = r.Tips; r.Shown = Environment.TickCount; last = r; Remember(r); changed = false; arrived = Here == "pc"; Say("Controllo finito in " + r.Seconds.ToString("0", It) + " secondi. Voto: " + r.Score + " su 100.", true); }
-            if (Here == "pc") Home();
+            if (Here == "pc") Home(); if (r != null && !alone) { var next = AfterScan(r); }
         }
 
         // ---- cosa succede adesso ---------------------------------------------------
@@ -207,10 +221,10 @@ namespace OkCapoApp
             };
             b.Click += (s, e) => { showFine = !showFine; draw(); }; draw(); if (fine.Count > 0) { p.Children.Add(b); p.Children.Add(box); }
         }
-        // Le sei famiglie: prima della scansione quanti controlli ho per ognuna, dopo quanti sono a posto.
+        // Le sette famiglie: prima della scansione quanti controlli ho per ognuna, dopo quanti sono a posto.
         void Zones(Panel p, string title)
         {
-            var h = H(title, 19); h.Margin = Gap(0, 0, 0, 14); AutomationProperties.SetHeadingLevel(h, AutomationHeadingLevel.Level2); p.Children.Add(h); var g = new UniformGrid { Columns = 3, Margin = Gap(0, 0, 0, 12) }; p.Children.Add(g);
+            var h = H(title, 19); h.Margin = Gap(0, 0, 0, 14); AutomationProperties.SetHeadingLevel(h, AutomationHeadingLevel.Level2); p.Children.Add(h); var g = new UniformGrid { Columns = 4, Margin = Gap(0, 0, 0, 12) }; p.Children.Add(g);
             foreach (var a in Scanner.Checks.GroupBy(c => c.Area))
             {
                 var ids = new HashSet<string>(a.Select(c => c.Id)); int tot = ids.Count, ok = last == null ? 0 : last.Findings.Where(f => ids.Contains(f.Check)).GroupBy(f => f.Check).Count(x => x.All(f => f.Level == Level.Ok));
@@ -242,7 +256,7 @@ namespace OkCapoApp
             if (Busy()) return; var t = Catalog.Find(f.Fix); if (t == null) { Follow("pagina:migliora"); return; }
             if (t.Id.StartsWith("schermo|")) { if (!await TryScreen(t)) return; }
             else await Task.Run(() => t.Set(true));
-            Solved(f.Check, f.Fix, t.Title); Say(t.Title + ": fatto." + (t.Reboot ? " Vale dal prossimo riavvio." : ""), true); if (Here == "pc") Home();
+            Solved(f.Check, f.Fix, t.Title); Say(t.Title + ": fatto." + (t.Reboot ? " Vale dal prossimo riavvio." : ""), true); if (Here == "pc") Home(); else if (Here == "trucchi") Go("trucchi");
         }
         void Solved(string check, string fix, string title)
         {
@@ -261,9 +275,10 @@ namespace OkCapoApp
             var items = await Task.Run(() => last.Plan.Where(x => !x.Done && !Already(x)).ToList()); if (items.Count == 0) { Say("È già tutto fatto: premi Ricontrolla per il voto aggiornato.", true); return; }
             var ticks = new Dictionary<PlanItem, CheckBox>(); var p = new StackPanel();
             var intro = T("L'ho preparato per questo PC e per le tue risposte. Togli la spunta a quello che non vuoi.", 14.5, "Muted", false); intro.Margin = Gap(0, 0, 0, 14); p.Children.Add(intro);
-            foreach (var g in items.GroupBy(x => x.Clean != null))
+            foreach (var g in items.GroupBy(x => x.Game != null ? 2 : x.Clean != null ? 1 : 0).OrderBy(g => g.Key))
             {
-                if (g.Key) { var h = T("File da cancellare per sempre", 14, "Text", true); h.Margin = Gap(0, 12, 0, 4); p.Children.Add(h); }
+                if (g.Key > 0) { var h = T(g.Key == 1 ? "File da cancellare per sempre" : "Giochi che non apri da più di tre mesi", 14, "Text", true); h.Margin = Gap(0, 12, 0, 4); p.Children.Add(h); }
+                if (g.Key == 2) p.Children.Add(T("Li toglie Steam, che ti chiede conferma per ognuno. Si possono riscaricare. Prima guarda che i salvataggi siano su Steam Cloud: non tutti i giochi li hanno.", 13.5, "Muted", false));
                 foreach (var x in g)
                 {
                     var text = new StackPanel { Width = 446 }; text.Children.Add(T(x.Title, 15.5, "Text", true)); text.Children.Add(T(x.Why, 14, "Muted", false)); var kind = Scanner.Checks.FirstOrDefault(k => k.Id == x.Check);
@@ -271,10 +286,12 @@ namespace OkCapoApp
                     var c = new CheckBox { Style = S("Tick"), IsChecked = x.Checked, Content = both, Margin = Gap(0, 9, 0, 9) }; AutomationProperties.SetName(c, x.Title); ticks[x] = c; p.Children.Add(c);
                 }
             }
-            var notes = new List<string>(); if (items.Any(x => x.Act != null || x.Mod != null && x.Mod.Admin)) notes.Add("Windows ti chiederà una conferma: premi Sì.");
+            var notes = new List<string>(); if (items.Any(x => x.Act != null && x.Game == null || x.Mod != null && x.Mod.Admin)) notes.Add("Windows ti chiederà una conferma: premi Sì.");
             notes.Add("Ogni modifica si può annullare in Cronologia" + (items.Any(x => x.Clean != null) ? "; i file cancellati invece non tornano." : "."));
             var end = T(string.Join(" ", notes.ToArray()), 13, "Muted", false); end.Margin = Gap(0, 12, 0, 0); p.Children.Add(end);
-            if (!await Ask("Ecco cosa farei sul tuo PC", p, "Fai tutto", false, "Annulla")) return;
+            var self = new StackPanel { Width = 480 }; self.Children.Add(T("D'ora in poi fallo da solo dopo ogni controllo", 15, "Text", true)); self.Children.Add(T("Solo le cose che ti propongo già con la spunta. " + (FiveM.Installed ? "I file da cancellare e i giochi te li chiedo sempre. " : "I giochi te li chiedo sempre. ") + "Si spegne in Impostazioni.", 13.5, "Muted", false));
+            var always = new CheckBox { Style = S("Tick"), IsChecked = After != "no", Content = self, Margin = Gap(0, 14, 0, 0) }; AutomationProperties.SetName(always, "D'ora in poi fallo da solo dopo ogni controllo"); p.Children.Add(always);
+            if (!await Ask("Ecco cosa farei sul tuo PC", p, "Fai tutto", false, "Annulla")) { if (After.Length == 0) After = "no"; return; } After = always.IsChecked == true ? "si" : "no";
             var chosen = items.Where(x => ticks[x].IsChecked == true).ToList(); if (chosen.Count == 0) { Say("Non hai scelto niente: non è cambiato niente.", null); return; }
             await DoPlan(chosen);
         }
@@ -282,13 +299,13 @@ namespace OkCapoApp
         async Task DoPlan(List<PlanItem> chosen)
         {
             if (Busy()) return; working = true;
-            Action<string> now = x => Win.Dispatcher.BeginInvoke(new Action(() => Say(x + "…", null)));
+            Action<string> now = x => Win.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => Say(x + "…", null))); // con la precedenza piu alta: una frase di passaggio non deve arrivare dopo il risultato e coprirlo
             var tweaks = chosen.Where(x => x.Mod != null && !x.Mod.Id.StartsWith("schermo|")).ToList();
             var done = new List<string>(); var failed = new List<string>(); long freed = 0; bool reboot = false; int was = last == null ? 0 : last.Score; Dictionary<string, string> before = null;
             try
             {
                 before = await Task.Run(() => Portrait());
-                foreach (var x in chosen.Where(x => x.Act != null)) { now(x.Title); try { await Task.Run(x.Act); x.Done = true; done.Add(x.Title); Store.SetPref("misura-fps", "si"); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); } }
+                foreach (var x in chosen.Where(x => x.Act != null && x.Game == null)) { now(x.Title); try { await Task.Run(x.Act); x.Done = true; done.Add(x.Title); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); } }
                 var rep = await Task.Run(() => Mod.Many(tweaks.Select(x => x.Mod), false, now));
                 done.AddRange(rep.Done); failed.AddRange(rep.Failed);
                 foreach (var x in tweaks.Where(x => rep.Done.Contains(x.Mod.Title))) { x.Done = true; if (x.Mod.Reboot) reboot = true; if (x.Check != null) Solved(x.Check, x.Mod.Id, x.Title); else changed = true; }
@@ -302,11 +319,13 @@ namespace OkCapoApp
                 if (swept.Count > 0) { if (await Task.Run(() => CleanTarget.All().Where(t => t.Suggested).Sum(t => t.Measure().Bytes)) <= Scanner.JunkLimit) foreach (var x in swept) Solved(x.Check, null, x.Title); else changed = true; }
                 // Gli schermi per ultimi: ognuno vuole la conferma a occhio.
                 foreach (var x in chosen.Where(x => x.Mod != null && x.Mod.Id.StartsWith("schermo|")))
-                    try { if (await TryScreen(x.Mod)) { done.Add(x.Title); x.Done = true; if (x.Check != null) Solved(x.Check, x.Mod.Id, x.Title); } else failed.Add(x.Title + ": rimesso com'era"); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); }
+                    try { if (await TryScreen(x.Mod)) { done.Add(x.Title); x.Done = true; if (x.Check != null) Solved(x.Check, x.Mod.Id, x.Title); } else { Mod.Mind(x.Mod.Id, Mod.Refused); failed.Add(x.Title + ": rimesso com'era"); } } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); }
             }
             finally { working = false; }
+            // I giochi per ultimi: si apre Steam, e la conferma la chiede lui. Finche non risponde la persona, qui non e fatto niente.
+            var games = new List<string>(); foreach (var x in chosen.Where(x => x.Game != null)) try { await Task.Run(x.Act); games.Add(x.Game.Title); await Task.Delay(400); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); }
             if (Here == "pc") Home();
-            var p = new StackPanel();
+            var p = new StackPanel(); if (games.Count > 0) { var st = T("Steam ti chiede conferma per: " + string.Join(", ", games.ToArray()) + ". Se non vedi la sua finestra, guarda nella barra in basso.", 14.5, "Text", false); st.Margin = Gap(0, 0, 0, 14); p.Children.Add(st); }
             if (done.Count > 0) { var d = T(Count(done.Count, "cosa sistemata", "cose sistemate") + (freed > 0 ? ", liberati " + Size(freed) : "") + ".", 15, "Text", true); p.Children.Add(d); foreach (var x in done) p.Children.Add(Bullet("\uE73E", "Good", x)); }
             if (last != null && last.Score != was) { var v = Change("Il voto", was, last.Score, "Muted"); v.Margin = Gap(0, 14, 0, 0); p.Children.Add(v); }
             if (done.Count > 0 && before != null)
@@ -318,7 +337,7 @@ namespace OkCapoApp
             if (reboot) { var r = T("Per completare, riavvia il PC quando ti fa comodo.", 14, "Muted", false); r.Margin = Gap(0, 14, 0, 0); p.Children.Add(r); }
             Say(failed.Count == 0 ? "Fatto: " + Count(done.Count, "cosa sistemata.", "cose sistemate.") : done.Count + " riuscite, " + failed.Count + " no.", failed.Count == 0);
             while (asking != null) await Task.Delay(200); // se c'e un'altra domanda aperta, il riassunto aspetta il suo turno
-            await Ask(failed.Count == 0 ? "Fatto" : done.Count == 0 ? "Non è andata" : "Fatto in parte", p, "Va bene", false, null);
+            await Ask(failed.Count == 0 ? done.Count == 0 && games.Count > 0 ? "Manca il tuo sì su Steam" : "Fatto" : done.Count == 0 ? "Non è andata" : "Fatto in parte", p, "Va bene", false, null);
         }
         // Pochi numeri che si vedono cambiare davvero, letti prima e dopo.
         static Dictionary<string, string> Portrait()

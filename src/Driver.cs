@@ -128,7 +128,9 @@ namespace OkCapoApp
         static readonly System.Text.RegularExpressions.Regex Vague = new System.Text.RegularExpressions.Regex(@"^(java|unins|setup|install|vc_?redist|dotnet|dxsetup|unity|crash|easyanticheat|battleye|be(service|client)|steam|epic|ue4prereq|ueprereq|start_protected|nw\.|chrome|msedge|firefox|electron|hl2|ue4game|unrealgame|python|cmd\.|powershell)|launcher|crash|report|cef|webengine|webhelper|subprocess|helper|^(game|client|main|app|start|play|bin|server|updater?|helper|config|settings|benchmark|editor)(64|32)?\.exe$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static string[] Kept(string id) { var p = Store.Pref("nvidia-gioco|" + id, "").Split('|'); return p.Length == 2 ? p : new[] { "", "" }; }
         // La modifica per un gioco; null = qui non si puo (altra marca, gioco senza profilo NVIDIA).
-        public static Mod For(string id, string title, IList<string> programs)
+        public static Mod For(string id, string title, IList<string> programs) { return For(id, title, programs, null); }
+        // guarded = il gioco ha BattlEye? Si chiede solo se serve: guardare la cartella costa.
+        static Mod For(string id, string title, IList<string> programs, Func<bool> guarded)
         {
             // Per gli altri giochi conta un programma solo: quello visto davanti mentre si giocava, se NVIDIA lo conosce. Si scrive quale: cosi si annulla anche se il gioco non c'e piu.
             var ours = Own(id); bool own = ours != null, had = Store.All().Any(k => k.Id == "nvidia|" + id); var kept = Kept(id); string known = null, called = ""; List<string> exes;
@@ -139,9 +141,21 @@ namespace OkCapoApp
                 if (maybe.Count > 0) known = Try(d => { bool whole, mine, theirs; int n; foreach (var x in maybe) { var p = Seat(d, false, new[] { x }, out whole, out mine); if (p != IntPtr.Zero) { called = d.Name(p, out theirs, out n); return x; } } return null; }, null); exes = known == null ? null : new List<string> { known };
             }
             if (exes == null || exes.Count == 0) return null;
-            return new Mod { Before = () => { if (!own) Store.SetPref("nvidia-gioco|" + id, title.Replace('|', ' ') + "|" + known); }, Id = "nvidia|" + id, Group = "Giochi", Title = "Scheda video pronta per " + title, Info = "Due voci del Pannello di controllo NVIDIA, solo per questo gioco: la scheda resta alla velocità piena invece di rallentare quando può e, nei giochi DirectX 11 come FiveM, tiene in coda una sola immagine invece di più." + (called.Length > 0 ? " Per NVIDIA questo gioco è “" + called + "”." : ""),
+            string who = called.Length > 0 ? " Per NVIDIA questo gioco è “" + called + "”." : "";
+            var made = new Mod { Before = () => { if (!own) Store.SetPref("nvidia-gioco|" + id, title.Replace('|', ' ') + "|" + known); }, Id = "nvidia|" + id, Group = "Giochi", Title = "Scheda video pronta per " + title, Info = "Due voci del Pannello di controllo NVIDIA, solo per questo gioco: la scheda resta alla velocità piena invece di rallentare quando può e, nei giochi DirectX 11 come FiveM, tiene in coda una sola immagine invece di più." + who,
                 Slots = (own ? new[] { Crew(title, exes) } : new Slot[0]).Concat(new[] { Item(own, exes, "potenza", Power, 1), Item(own, exes, "coda", Queue, 1) }).ToArray() };
+            return !own && guarded != null && guarded() ? Guarded(made, title, who) : made;
         }
+        // Con BattlEye la voce "una immagine in coda" non si mette. Se l'aveva messa OkCapo si propone di toglierla: torna il valore che c'era prima, e il resto non si muove. Se c'e per scelta di altri non la si tocca.
+        internal static Mod Guarded(Mod m, string title, string who)
+        {
+            var queue = m.Slots.First(s => s.Id == "coda"); var rest = m.Slots.Where(s => s != queue).ToArray(); var k = Store.Find(m.Id, "coda"); m.Info = Shield.One + who; if (k == null) { m.Slots = rest; return m; }
+            var now = queue.Get(); var like = queue.Like; Func<object, bool> off = v => !Values.Same(v, 1) || like(v, null); // se 1 e il valore di fabbrica di NVIDIA non c'e niente da togliere
+            queue.Is = off; if (off(now)) { queue.On = queue.Off = now; return m; } // gia tolta da qualcuno: resta solo l'appunto da chiudere
+            queue.On = queue.Off = Values.Same(k.Orig, 1) ? null : k.Orig; foreach (var s in rest) { s.On = s.Off = s.Get(); s.Is = v => true; } m.Title = Shield.Off(title); m.Info = Shield.OffWhy; return m;
+        }
+        // Vero se questa modifica serve a togliere la bassa latenza messa da una versione vecchia di OkCapo, e non l'ha ancora fatto.
+        internal static bool Sheds(Mod m) { var q = m == null ? null : m.Slots.FirstOrDefault(s => s.Id == "coda"); return q != null && !Values.Same(q.On, 1) && !q.Is(q.Get()); }
         // Chi l'ha gia accesa la tiene accesa anche per i programmi che FiveM ha scaricato dopo.
         public static bool Follow(Mod m) { if (m == null || !m.Touched || m.Slots[0].Id != "programmi" || !"alcuni".Equals(m.Slots[0].Get())) return false; try { m.Slots[0].Put("tutti"); return true; } catch (Friendly) { return false; } }
         // FiveM ha gia un profilo che non e nostro: si lascia com'e, e lo si dice.
@@ -154,7 +168,9 @@ namespace OkCapoApp
 #endif
         internal static bool Exists(string title) { return Try(d => d.Find(Mine + title) != IntPtr.Zero, false); }
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Num(IntPtr s, out int n);
-        public static Mod For(Game g) { return g == null || g.IsRiot ? null : For(g.Id, g.Title, new[] { Force.Main(g.Id) }); }
-        public static Mod Find(string id) { if (!id.StartsWith("nvidia|", StringComparison.Ordinal)) return null; string which = id.Substring(7); var g = Game.Recent().FirstOrDefault(x => x.Id == which); if (g != null && !g.IsRiot) return For(g); return For(which, which == "fivem" ? "FiveM" : Kept(which)[0].Length > 0 ? Kept(which)[0] : "un gioco tolto", null); }
+        public static bool Here { get { return File.Exists(Path.Combine(Environment.SystemDirectory, "nvapi64.dll")); } } // senza il driver NVIDIA non serve guardare le cartelle dei giochi
+        public static Mod For(Game g) { return g == null || g.IsRiot ? null : For(g.Id, g.Title, new[] { Force.Main(g.Id) }, () => Shield.BattlEye(g)); }
+        // Per la Cronologia: si annulla tutta la modifica, non una voce sola. BattlEye qui non conta, e la cartella del gioco non si guarda.
+        public static Mod Find(string id) { if (!id.StartsWith("nvidia|", StringComparison.Ordinal)) return null; string which = id.Substring(7); var g = Game.Recent().FirstOrDefault(x => x.Id == which); if (g != null && !g.IsRiot) return For(g.Id, g.Title, new[] { Force.Main(g.Id) }); return For(which, which == "fivem" ? "FiveM" : Kept(which)[0].Length > 0 ? Kept(which)[0] : "un gioco tolto", null); }
     }
 }

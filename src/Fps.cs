@@ -130,13 +130,16 @@ namespace OkCapoApp
     // Il risultato di una partita misurata.
     public class FpsResult
     {
-        public double Average, Low, Seconds; public int Frames; public DateTime When; public string Game = "", State = "", Trouble = ""; public bool Boost; public int Card = -1;
+        // Steady = FPS del secondo tipico, solo nella misura a pezzi. Tiny = la velocita dello 0,1% piu lento, solo con almeno 10 minuti e 30.000 immagini.
+        public double Average, Low, Seconds, Steady, Tiny; public int Frames; public DateTime When; public string Game = "", State = "", Trouble = ""; public bool Boost; public int Card = -1;
         // Media = immagini diviso tempo. Momenti peggiori = la velocita dell'1% di immagini piu lente.
         public static FpsResult From(List<int> gaps)
         {
             if (gaps == null || gaps.Count < 200) return null; double all = gaps.Sum(x => (double)x); if (all <= 0) return null; var worst = gaps.OrderByDescending(x => x).Take(Math.Max(1, gaps.Count / 100)).Average(x => (double)x);
-            return new FpsResult { Frames = gaps.Count, Seconds = all / 1e6, Average = gaps.Count * 1e6 / all, Low = 1e6 / worst, When = DateTime.Now };
+            return new FpsResult { Frames = gaps.Count, Seconds = all / 1e6, Average = gaps.Count * 1e6 / all, Low = 1e6 / worst, When = DateTime.Now, Tiny = gaps.Count >= 30000 && all >= 600e6 ? 1e6 / gaps.OrderByDescending(x => x).Take(gaps.Count / 1000).Average(x => (double)x) : 0 };
         }
+        // Gli FPS del secondo tipico: un singolo scatto o un attimo di menu non lo spostano.
+        public static double Typical(List<int> gaps) { var l = new List<double>(); double t = 0; int n = 0; foreach (var x in gaps) { t += x; n++; if (t >= 1e6) { l.Add(n * 1e6 / t); t = 0; n = 0; } } if (l.Count == 0) return 0; l.Sort(); return l.Count % 2 == 1 ? l[l.Count / 2] : (l[l.Count / 2 - 1] + l[l.Count / 2]) / 2; }
     }
 
     // Il lato di OkCapo: apre il canale, chiede una volta il permesso e raccoglie i numeri finche si gioca.
@@ -171,7 +174,7 @@ namespace OkCapoApp
         void Feed(int pid, List<int> n)
         {
             var only = Only; if (only != null && !only(pid)) { lock (got) now.Remove(pid); return; }
-            lock (got) { List<int> all; if (!got.TryGetValue(pid, out all)) got[pid] = all = new List<int>(); if (all.Count == 0) born[pid] = DateTime.Now; if (all.Count < 6000000) all.AddRange(n); now[pid] = n.Count; List<double[]> t; if (!line.TryGetValue(pid, out t)) line[pid] = t = new List<double[]>(); if (t.Count < 60000 && n.Count > 0) t.Add(new[] { n.Sum(x => (double)x) / 1e6, n.Count, Drop.Clock(DateTime.Now) }); }
+            lock (got) { List<int> all; if (!got.TryGetValue(pid, out all)) got[pid] = all = new List<int>(); if (all.Count == 0) born[pid] = DateTime.Now; if (all.Count < 6000000) all.AddRange(n); now[pid] = n.Count; fed[pid] = Environment.TickCount; List<double[]> t; if (!line.TryGetValue(pid, out t)) line[pid] = t = new List<double[]>(); if (t.Count < 60000 && n.Count > 0) t.Add(new[] { n.Sum(x => (double)x) / 1e6, n.Count, Drop.Clock(DateTime.Now) }); }
         }
         void Listen()
         {
@@ -209,6 +212,11 @@ namespace OkCapoApp
         public int Now(ICollection<int> pids) { lock (got) return now.Where(x => pids.Contains(x.Key)).Select(x => x.Value).DefaultIfEmpty(0).Max(); }
         public void Reset() { lock (got) got.Clear(); }
         public Dictionary<int, int> Pids() { lock (got) return got.ToDictionary(x => x.Key, x => x.Value.Count); }
+        // Un segno nel conto, e la misura tra due segni: serve alla prova prima/dopo.
+        // Guarda il programma che manda immagini adesso, non quello che ne ha mandate di piu: se il gioco si riapre si segue quello nuovo. Nel segno c'e anche quale programma era.
+        public long Mark() { lock (got) { int pid = 0, best = -1; foreach (var x in now) { int at; if (fed.TryGetValue(x.Key, out at) && unchecked(Environment.TickCount - at) < 3500 && x.Value > best) { best = x.Value; pid = x.Key; } } return best < 0 ? 0 : (long)pid << 32 | (uint)got[pid].Count; } }
+        readonly Dictionary<int, int> fed = new Dictionary<int, int>();
+        public FpsResult Slice(long from, long to) { int pid = (int)(from >> 32), a = (int)(from & 0xffffffff), b = (int)(to & 0xffffffff); lock (got) { List<int> l; if (from <= 0 || (int)(to >> 32) != pid || a < 0 || b <= a || !got.TryGetValue(pid, out l) || b > l.Count) return null; var g = l.GetRange(a, b - a); var r = FpsResult.From(g); if (r != null) r.Steady = FpsResult.Typical(g); return r; } }
         // Conta il programma del gioco che ha mandato piu immagini. I primi secondi sono caricamento: si buttano.
         public FpsResult Result(ICollection<int> pids, double skip)
         {

@@ -242,28 +242,54 @@ namespace OkCapoApp
 
             var now = Card(p, "Il tuo collegamento"); Row(now, "Guardo…", null, null); var info = await Load(() => { var n = Net.Current(); return Tuple.Create(n, n != null && n.Kind == NetKind.Wifi ? WifiInfo.Read() : null, n != null && n.Kind == NetKind.Wifi && Net.FreeCablePort(), n != null && n.Kind == NetKind.Cable && n.Bits > 0 && n.Bits <= 100000000 && Net.CanGigabit(n)); });
             if (v != visit) return; now.Children.Clear(); var c = info.Item1; var w = info.Item2;
-            if (c == null) Row(now, "Nessun collegamento", "Adesso il PC non è collegato a internet.", Btn("Apri Rete", "Ghost", () => Launch("ms-settings:network")));
+            if (c == null) { Row(now, "Nessun collegamento", "Adesso il PC non è collegato a internet.", Btn("Apri Rete", "Ghost", () => Launch("ms-settings:network"))); AirRow(now, v, null); }
             else
             {
                 Row(now, c.KindName, c.Kind == NetKind.Vpn ? "Il traffico fa un giro più lungo. Per giocare prova a spegnerla, se non ti serve per lavoro." : c.Kind == NetKind.Line ? "Il PC si collega da solo alla linea, con nome e password." : c.Bits <= 0 ? "Windows non mi dice a che velocità va." : "Velocità tra il PC e il " + (c.Kind == NetKind.Mobile ? "telefono" : "router") + ": " + Net.Speed(c.Bits) + "." + (info.Item4 ? " È bassa per questa scheda: di solito è il cavo, provane uno Cat 5e o migliore." : ""), null);
                 if (w != null) Row(now, "Segnale " + (w.Dbm == 0 ? "non leggibile" : w.Strength), w.Dbm == 0 ? "Windows non me lo fa leggere." : w.Say + (w.Band == 2 && w.Links < 2 ? " Se il router ha anche la rete a 5 GHz e sei vicino, è più veloce." : ""), Btn("Apri Wi-Fi", "Ghost", () => Launch("ms-settings:network-wifi")));
-                if (info.Item3) Row(now, "C'è anche la presa per il cavo", "Se riesci a tirare un cavo fino al router, i giochi online diventano più stabili di qualsiasi regolazione.", null);
+                AirRow(now, v, w); if (info.Item3) Row(now, "C'è anche la presa per il cavo", "Se riesci a tirare un cavo fino al router, i giochi online diventano più stabili di qualsiasi regolazione.", null);
             }
             var help = Card(p, "Migliorare il router"); bool open = c != null && c.Kind != NetKind.Vpn && Net.Home(c.Gateway);
             Row(help, "Guida al router, un passo alla volta", "Ti dico cosa guardare e cosa cambiare. La password la scrivi solo tu, nella pagina del router.", Btn("Apri la guida", "Ghost", () => Steps("Il router, un passo alla volta", "Falla solo sulla rete di casa tua. Prima di cambiare qualcosa fai una foto alla pagina: così puoi tornare indietro.", new[]
             {
                 open ? "Si apre nel browser la pagina del tuo router, all'indirizzo " + c.Gateway + ". Nome e password di solito sono sull'etichetta sotto il router." : "Apri il browser e scrivi l'indirizzo che trovi sull'etichetta sotto il router. Lì di solito ci sono anche nome e password.", "Se il browser mostra un avviso di sicurezza, fermati: controlla che l'indirizzo sia quello " + (open ? "scritto qui sopra" : "dell'etichetta") + " e che tu sia sulla rete di casa tua.",
-                "Cerca “Aggiornamento” o “Firmware”: se c'è una versione nuova, installala. Non spegnere il router finché non ha finito.", "Alla voce sicurezza del Wi-Fi scegli WPA2 e WPA3 insieme, oppure WPA2. Mai WEP e mai rete aperta.", "Per la rete a 2,4 GHz lascia il canale automatico, oppure prova 1, 6 o 11.", "Se la password per entrare nel router è ancora quella di fabbrica, cambiala e scrivila su un foglio.", "Metti il router in alto e al centro della casa, lontano da TV, metallo e microonde."
+                "Cerca “Aggiornamento” o “Firmware”: se c'è una versione nuova, installala. Non spegnere il router finché non ha finito.", "Alla voce sicurezza del Wi-Fi scegli WPA2 e WPA3 insieme, oppure WPA2. Mai WEP e mai rete aperta.", "Per la rete a 2,4 GHz " + (airBest > 0 ? "metti il canale " + airBest + ": adesso è quello con meno vicini." : "lascia il canale automatico, oppure prova 1, 6 o 11.") + " Se c'è la larghezza del canale scegli 20 MHz: va un po' più piano ma si disturba meno.", "Se la password per entrare nel router è ancora quella di fabbrica, cambiala e scrivila su un foglio.", "Metti il router in alto e al centro della casa, lontano da TV, metallo e microonde."
             }, open ? "http://" + c.Gateway + "/" : null, "Apri la pagina del router")));
-            Line full = null; Button fb = null; fb = Btn("Prova", "Ghost", async () => { fb.IsEnabled = false; full.Title.Text = "Provo: ci vogliono circa dieci secondi…"; string[] s; try { s = FullLine.Say(await Task.Run(() => FullLine.Run(CancellationToken.None))); } catch (Exception e) { s = new[] { "Non sono riuscito a provare", Plain(e) }; } if (v != visit) return; full.Title.Text = s[0]; full.Info.Text = s[1]; fb.IsEnabled = true; });
-            full = Row(help, "Il ritardo sale se qualcuno scarica?", "Scarico per finta fino a 100 MB da Cloudflare e guardo quanto sale il ritardo. Non farlo con il telefono come modem, e non mentre giochi.", fb);
+            FullRow(help, v, open ? c.Gateway.ToString() : null);
             Row(help, "Quanto è veloce la linea?", "Si apre il sito di Misura Internet, il progetto pubblico italiano. Usa molti dati: non farlo mentre qualcuno gioca o con il telefono come modem.", Btn("Apri il sito", "Ghost", () => Launch("https://misurainternet.it/misura-speedtest/")));
             var myths = Card(p, "Cose che non cambiano il ping"); Row(myths, "Cambiare DNS", "Può far aprire prima le pagine web, ma nella partita il ping resta uguale.", null); Row(myths, "I programmi “booster”", "Spesso peggiorano la rete. Se ne hai uno e la rete va male, prova a spegnerlo.", null);
+        }
+        // La linea piena: si riempie prima scaricando, poi mandando. Si puo fermare, e si ferma da sola se si cambia pagina o si apre un gioco.
+        bool filling;
+        void FullRow(Panel card, int v, string router)
+        {
+            Line full = null; Button go = null, stop = null, fix = null; CancellationTokenSource halt = null; const string about = "Scarico per finta fino a 100 MB da Cloudflare, poi ne mando al massimo 20 fatti a caso, mai i tuoi file. Intanto guardo quanto sale il ritardo: dura circa venti secondi. Non farlo con il telefono come modem, e non mentre giochi.";
+            fix = Btn("Cosa fare", "Primary", () => Steps("Il ritardo sale con la linea piena", "Il rimedio vero è nel router: può tenere un po' di posto libero per il gioco. Io non lo tocco: ogni marca è diversa, e la password la scrivi solo tu.", FullLine.Router(router), router == null ? null : "http://" + router + "/", "Apri la pagina del router")); fix.Visibility = Visibility.Collapsed;
+            stop = Btn("Ferma", "Ghost", () => { if (halt != null) halt.Cancel(); }); stop.Visibility = Visibility.Collapsed;
+            go = Btn("Prova", "Ghost", async () =>
+            {
+                if (testing || filling) { Say("Aspetta che finisca l'altra prova.", null); return; } filling = true; go.IsEnabled = false; full.Title.Text = "Guardo se si può fare adesso…"; FullLine.Result r = null; string[] s; fix.Visibility = Visibility.Collapsed; // la prima volta cerca i giochi: su un disco lento ci vuole un attimo
+                try
+                {
+                    bool game = playing; s = await Task.Run(() => FullLine.Why(game)); if (v != visit) return;
+                    if (s == null)
+                    {
+                        halt = new CancellationTokenSource(); var token = halt.Token; go.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible; full.Info.Text = about; // via il risultato di prima
+                        var t = Task.Run(() => FullLine.Run(token, x => Win.Dispatcher.BeginInvoke(new Action(() => { if (halt != null && !halt.IsCancellationRequested) full.Title.Text = x; }))));
+                        bool begun = false; for (int i = 1; !t.IsCompleted; i++) { await Task.WhenAny(t, Task.Delay(300)); begun = begun || playing || Round.Busy || Turbo.Elsewhere || i % 7 == 0 && await Task.Run(() => FullLine.Gaming()); if (v != visit || begun) halt.Cancel(); }
+                        r = await t; s = r.Stopped && begun ? FullLine.Not(true, null, false) : FullLine.Say(r); Store.Log("Prova della linea piena: " + s[0] + ". " + s[1]);
+                    }
+                }
+                catch (Exception e) { s = new[] { "Non sono riuscito a provare", Plain(e) }; }
+                finally { filling = false; if (halt != null) halt.Cancel(); halt = null; go.IsEnabled = true; go.Visibility = Visibility.Visible; stop.Visibility = Visibility.Collapsed; }
+                if (v != visit) return; full.Title.Text = s[0]; full.Info.Text = s[1]; if (FullLine.Bad(r)) fix.Visibility = Visibility.Visible;
+            });
+            full = Row(card, "Il ritardo sale se qualcuno scarica o manda file?", about, Side(fix, stop, go));
         }
         Action netDraw;
         async Task RunTest()
         {
-            if (testing) return; testing = true; netStop = new CancellationTokenSource(); var token = netStop.Token; if (netDraw != null) netDraw(); Say("Provo la rete: circa 15 secondi.", null);
+            if (testing) return; if (filling) { Say("Aspetta che finisca l'altra prova.", null); return; } testing = true; netStop = new CancellationTokenSource(); var token = netStop.Token; if (netDraw != null) netDraw(); Say("Provo la rete: circa 15 secondi.", null);
             try { netTest = await Task.Run(() => NetTest.Run(token)); Store.Log("Prova della rete: " + netTest.Title); Say("Prova finita: " + netTest.Title + ".", netTest.Level == Level.Ok ? (bool?)true : null); }
             catch (OperationCanceledException) { Say("Prova fermata.", null); }
             finally { testing = false; if (netDraw != null) netDraw(); }

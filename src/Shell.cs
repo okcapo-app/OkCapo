@@ -60,6 +60,7 @@ namespace OkCapoApp
                 new Place { Id = "avvio", Title = "Avvio", Icon = "\uE7E8", Under = "altro", Info = "I programmi che partono da soli", Show = Startup },
                 new Place { Id = "pulizia", Title = "Pulizia", Icon = "\uE74D", Under = "altro", Info = "Libera spazio dai file inutili", Show = Cleaning },
                 new Place { Id = "novita", Title = "Aggiornamenti", Icon = "\uE895", Under = "altro", Info = "Driver, Windows e programmi", Show = News },
+                new Place { Id = "trucchi", Title = "I trucchi dei tweaker: cosa è vero", Icon = "\uE82F", Under = "altro", Info = "Quali servono, quali no, e se ce ne sono su questo PC", Show = TruthPage },
                 new Place { Id = "cronologia", Title = "Cronologia", Icon = "\uE81C", Under = "altro", Info = "Tutto quello che OkCapo ha cambiato: da qui si annulla", Show = History },
                 new Place { Id = "impostazioni", Title = "Impostazioni", Icon = "\uE713", Under = "altro", Info = "Colore, profilo, avvisi", Show = Options }
             };
@@ -71,7 +72,7 @@ namespace OkCapoApp
                 // Da una pagina interna, la voce gia accesa riporta alla sua pagina principale.
                 item.PreviewMouseLeftButtonUp += (s, e) => { if (item.IsSelected && Here != mine.Id) Go(mine.Id); }; item.KeyDown += (s, e) => { if ((e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Space) && Here != mine.Id) { e.Handled = true; Go(mine.Id); } };
             }
-            askYes.Click += (s, e) => Answer(true); askNo.Click += (s, e) => Answer(false);
+            askYes.Click += (s, e) => Answer(true); askNo.Click += (s, e) => Answer(false); Hear_();
             nav.SelectionChanged += (s, e) => { if (!moving && nav.SelectedIndex >= 0) Open(rail[nav.SelectedIndex]); };
             Find<Button>("MinB").Click += (s, e) => Win.WindowState = WindowState.Minimized;
             Find<Button>("CloseB").Click += (s, e) => Win.Close();
@@ -86,8 +87,8 @@ namespace OkCapoApp
                 if (ending && !leaving && (DateTime.Now - endingAt).TotalSeconds < 20) { e.Cancel = true; Say("Sto finendo i conti della partita: tra un momento puoi chiudere.", null); return; }
                 if (StayNear()) e.Cancel = true; // si sta giocando: la finestra si nasconde e il lavoro va avanti
             };
-            meters.Tick += (s, e) => { if (updateMeters != null && Win.IsVisible && Win.WindowState != WindowState.Minimized) updateMeters(); Fresher(); };
-            Native.CpuLoad(); Win.Closed += (s, e) => { Art.Forget(); ComeBack(); if (playing || ending) { DropMeter(); if (Turbo.Mine) Turbo.Stop(); } if (round != null) { round.Dispose(); round = null; } };
+            meters.Tick += (s, e) => { if (updateMeters != null && Win.IsVisible && Win.WindowState != WindowState.Minimized) updateMeters(); Fresher(); Fewer.Peek(); };
+            Native.CpuLoad(); Win.Closed += (s, e) => { Art.Forget(); ComeBack(); if (playing || ending) { var pf = proof; proof = null; if (pf != null) pf.Leave(); DropMeter(); if (Turbo.Mine) Turbo.Stop(); } if (round != null) { round.Dispose(); round = null; } };
             // Solo a finestra aperta: prima, le letture in sottofondo tornerebbero sul filo sbagliato.
             Win.Loaded += (s, e) => { meters.Start(); if (before == null) Enter(); else Adopt(before); };
         }
@@ -107,7 +108,7 @@ namespace OkCapoApp
         void Adopt(MainUi o)
         {
             last = o.last; states = o.states; tips = o.tips; changed = o.changed; showFine = o.showFine; pastCpu.AddRange(o.pastCpu); pastRam.AddRange(o.pastRam); pastGpu.AddRange(o.pastGpu); gameId = o.gameId;
-            level = o.level; if (o.playing) { playing = true; swept = o.swept; o.swept = false; boosted = o.boosted; gameSeen = o.gameSeen; current = o.current; meter = o.meter; brake = o.brake; guarded = o.guarded; witness = o.witness; o.witness = null; if (witness != null) witness.Game = () => gamePids; gamePids = o.gamePids; procBefore = o.procBefore; if (meter != null) meter.Only = pid => gamePids.Contains(pid) && Hush.Front() == pid; round = o.round; o.round = null; o.playing = false; o.meter = null; if (o.watch != null) o.watch.Stop(); Watch(); }
+            level = o.level; if (o.playing) { playing = true; swept = o.swept; o.swept = false; boosted = o.boosted; gameSeen = o.gameSeen; began = o.began; current = o.current; meter = o.meter; brake = o.brake; guarded = o.guarded; witness = o.witness; o.witness = null; if (witness != null) witness.Game = () => gamePids; gamePids = o.gamePids; proof = o.proof; o.proof = null; if (proof != null) proof.Pids = () => gamePids; procBefore = o.procBefore; if (meter != null) meter.Only = pid => gamePids.Contains(pid) && Hush.Front() == pid; round = o.round; o.round = null; o.playing = false; o.meter = null; if (o.watch != null) o.watch.Stop(); Watch(); }
             welcome.Visibility = Visibility.Collapsed; shell.Visibility = Visibility.Visible; ShowWho(); StartCounting(); Go("impostazioni"); if (swatch != null) swatch.Focus(); Say("Colore cambiato.", true);
         }
         T Find<T>(string n) where T : class { return (T)Win.FindName(n); }
@@ -323,7 +324,7 @@ namespace OkCapoApp
             if (link == null) return Ask(title, p, "Ho capito", false, null);
             return Ask(title, p, linkText, false, "Chiudi").ContinueWith(x => { if (x.Result) Follow(link); }, TaskScheduler.FromCurrentSynchronizationContext());
         }
-        async void Follow(string link) { try { if (link.StartsWith("pagina:")) Go(link.Substring(7)); else if (link == Bios.Link) await OpenBios(); else if (link == Bios.TestLink) await TestMemory(); else Launch(link); } catch (Exception e) { Say(Plain(e), false); } }
+        async void Follow(string link) { try { if (link.StartsWith("pagina:")) Go(link.Substring(7)); else if (link == Bios.Link) await OpenBios(); else if (link == Bios.TestLink) await TestMemory(); else if (link == WindowsTest.Link) await OpenWindowsTest(); else Launch(link); } catch (Exception e) { Say(Plain(e), false); } }
 
         // ---- ingresso: profilo, password, domande -------------------------------------
         void Enter()
@@ -403,7 +404,7 @@ namespace OkCapoApp
         }
 
         // Tre domande: servono a scegliere cosa proporre, e a non proporre cose che danno fastidio.
-        bool? wantsOn, wantsNews; // le due spunte dell'ultimo passo, finche non si preme "Ho capito"
+        bool? wantsOn, wantsNews, wantsPics; // le spunte dell'ultimo passo, finche non si preme "Ho capito"
         async void Questions(int step)
         {
             if (step == 1 && !Profile.Gamer) step = 2;
@@ -437,7 +438,8 @@ namespace OkCapoApp
                 string onSays = (Installer.IsInstalled ? "Accendi OkCapo col PC" : "Installa OkCapo e accendila col PC") + ", senza finestre. Quando apri un gioco rallenta gli altri programmi, e alla fine li rimette normali.";
                 var always = new CheckBox { Style = S("Tick"), Content = T(onSays, 15, "Text", false), IsChecked = wantsOn ?? Guard.Wish != "no", Margin = Gap(0, 8, 0, 0) }; AutomationProperties.SetName(always, onSays); p.Children.Add(always);
                 var tell = new CheckBox { Style = S("Tick"), Content = T("Avvisami quando esce una versione nuova. Guardo una volta al giorno.", 15, "Text", false), IsChecked = wantsNews ?? Latest.Wish != "no", Margin = Gap(0, 12, 0, 0) }; AutomationProperties.SetName(tell, "Avvisami quando esce una versione nuova. Guardo una volta al giorno."); p.Children.Add(tell);
-                Next(p, () => { wantsOn = always.IsChecked == true; wantsNews = tell.IsChecked == true; Questions(2); }, "Ho capito, controlla il PC", async () => { wantsOn = wantsNews = null; Latest.Wish = tell.IsChecked == true ? "si" : "no"; bool stay = always.IsChecked == true; if (stay && !Turbo.Auto && !Turbo.AutoUnset) Turbo.Auto = true; if (!stay && Guard.Enabled) await Task.Run(() => Guard.Disable()); Guard.Wish = stay ? "vuole" : "no"; Profile.Finished = true; Store.Log("Profilo pronto"); StartCounting(); Inside(true); });
+                var pics = new CheckBox { Style = S("Tick"), Content = T(Foto.Says, 15, "Text", false), IsChecked = wantsPics ?? Foto.Wish != "no", Margin = Gap(0, 12, 0, 0) }; AutomationProperties.SetName(pics, Foto.Says); if (Profile.Gamer) p.Children.Add(pics); // chi non gioca non ha foto da vedere: gliele propone Gioca, se un giorno servono
+                Next(p, () => { wantsOn = always.IsChecked == true; wantsNews = tell.IsChecked == true; wantsPics = pics.IsChecked == true; Questions(2); }, "Ho capito, controlla il PC", async () => { wantsOn = wantsNews = wantsPics = null; Latest.Wish = tell.IsChecked == true ? "si" : "no"; if (Profile.Gamer) Foto.Wish = pics.IsChecked == true ? "si" : "no"; bool stay = always.IsChecked == true; if (stay && !Turbo.Auto && !Turbo.AutoUnset) Turbo.Auto = true; if (!stay && Guard.Enabled) await Task.Run(() => Guard.Disable()); Guard.Wish = stay ? "vuole" : "no"; Profile.Finished = true; Store.Log("Profilo pronto"); StartCounting(); Inside(true); });
             }
         }
         Func<HashSet<string>> Choices(Panel p, int columns, Tuple<string, string>[] opts, HashSet<string> chosen, bool one)

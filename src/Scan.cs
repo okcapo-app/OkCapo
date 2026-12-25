@@ -21,7 +21,10 @@ namespace OkCapoApp
         public Finding Go(string link, string text) { Link = link; LinkText = text; return this; }
     }
     public class Check { public string Id, Area, Title; public Func<Pc, IEnumerable<Finding>> Run; }
-    public class PlanItem { public string Title, Why, Check; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; public Action Act; }
+    public class PlanItem { public string Title, Why, Check; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; public Action Act; public Game Game;
+        // Quello che OkCapo puo fare da sola dopo il controllo: solo cose con la spunta. I file si cancellano da soli solo dove FiveM non c'e: prima di un controllo dello staff una pulizia puo sembrare un modo per nascondere qualcosa.
+        public bool Alone(bool five) { return Checked && !Done && Act == null && (Clean == null || !five); }
+    }
 
     public class ScanResult
     {
@@ -55,20 +58,23 @@ namespace OkCapoApp
         public static readonly List<Check> Checks = Build();
         static List<Check> Build()
         {
-            const string H = "Componenti", W = "Windows", S = "Sicurezza", G = "Salute", R = "Rete", P = "Giochi";
+            const string H = "Componenti", W = "Windows", S = "Sicurezza", G = "Salute", R = "Rete", P = "Giochi", D = "Periferiche";
             var l = new List<Check>
             {
                 One(H, "processore", "Processore", Processor), One(H, "memoria", "Memoria", Memory), One(H, "velocita-memoria", "Velocità della memoria", MemorySpeed), One(H, "canali", "Banchi di memoria", Channels),
-                C(H, "scheda", "Scheda video", Cards), One(H, "slot", "Slot della scheda video", CardSlot), One(H, "finestra-video", "Dialogo tra processore e scheda video", BigWindow), One(H, "freno-processore", "Freni del processore", CpuHeld), One(H, "velocita-vera", "Velocità vera del processore", RealSpeed), One(H, "freno-piano", "Piano energetico del processore", PlanHeld), One(H, "scheda-spenta", "Scheda video spenta", Hidden), One(H, "driver-video", "Driver della scheda video", VideoDriver), One(H, "cavo-schermo", "Cavo dello schermo", ScreenCable), C(H, "schermi", "Fluidità degli schermi", Screens),
+                C(H, "scheda", "Scheda video", Cards), One(H, "slot", "Slot della scheda video", CardSlot), One(H, "finestra-video", "Dialogo tra processore e scheda video", BigWindow), One(H, "freno-processore", "Freni del processore", CpuHeld), One(H, "velocita-vera", "Velocità vera del processore", RealSpeed), One(H, "freno-piano", "Piano energetico del processore", PlanHeld), One(H, "scheda-spenta", "Scheda video spenta", Hidden), One(H, "driver-video", "Driver della scheda video", VideoDriver),
                 One(H, "disco-windows", "Disco di Windows", SystemDisk), C(H, "salute-dischi", "Salute dei dischi", DiskHealth), One(H, "spazio", "Spazio libero", Space), One(H, "batteria", "Batteria", BatteryWear), One(H, "portatile", "Corrente e modalità", LaptopReady), One(H, "temperature", "Temperature", Heat), C(H, "dispositivi", "Dispositivi collegati", DeviceTrouble),
                 One(W, "versione", "Versione di Windows", WindowsVersion), One(W, "aggiornamenti", "Aggiornamenti", Pending), One(W, "riavvio", "Riavvio in sospeso", RebootPending), One(W, "acceso", "Ultimo riavvio", Uptime), One(W, "trim", "Manutenzione del disco SSD", Trim),
                 One(W, "avvio", "Programmi all'avvio", Startup), One(W, "pulizia", "File inutili", Junk), One(W, "pesanti", "Programmi pesanti", HeavyNow), One(W, "paging", "Memoria di riserva", PageFile), C(W, "trucchi", "Trucchi sbagliati", Oddities), One(W, "servizi", "Pezzi di Windows spenti", Services),
                 One(S, "antivirus", "Antivirus", Antivirus), One(S, "firewall", "Firewall", Firewall), One(S, "uac", "Conferme di Windows", Uac), One(S, "avvio-protetto", "Avvio protetto", SecureBoot), One(S, "tpm", "Chip di sicurezza", TpmChip), One(S, "integrita", "Integrità della memoria", MemoryIntegrity),
-                One(G, "spegnimenti", "Spegnimenti improvvisi", SuddenOff), One(G, "schermate-blu", "Schermate blu", BlueScreens), One(G, "blocchi-video", "Blocchi della scheda video", VideoHangs), One(G, "errori-pezzi", "Errori dei componenti", HardwareErrors), One(G, "errori-disco", "Errori dei dischi", DiskErrors), One(G, "programmi-bloccati", "Programmi che si chiudono da soli", AppCrashes),
+                One(G, "spegnimenti", "Spegnimenti improvvisi", SuddenOff), One(G, "schermate-blu", "Schermate blu", BlueScreens), One(G, "blocchi-video", "Blocchi della scheda video", VideoHangs), C(G, "errori-pezzi", "Errori dei componenti", HardwareErrors), One(G, "errori-disco", "Errori dei dischi", DiskErrors), One(G, "programmi-bloccati", "Programmi che si chiudono da soli", AppCrashes),
                 One(R, "collegamento", "Collegamento a internet", Link), One(R, "wifi", "Segnale Wi-Fi", Wifi), One(R, "router", "Risposta del router", Router), One(R, "vpn", "VPN", Vpn),
-                One(P, "giochi", "Giochi installati", GamesFound), One(P, "giochi-disco", "Dove stanno i giochi", GameDisks)
+                One(P, "giochi", "Giochi installati", GamesFound), One(P, "giochi-disco", "Dove stanno i giochi", GameDisks), One(P, "giochi-fermi", "Giochi che non usi", Resting),
+                C(D, "schermi", "Fluidità degli schermi", Screens), One(D, "cavo-schermo", "Cavo dello schermo", ScreenCable), One(D, "tastiera", "Tastiera", KeyboardCheck)
             };
-            foreach (var m in Catalog.All()) { string id = m.Id; l.Add(One(m.Group == "Prestazioni" ? P : W, "mod-" + id, m.Title, pc => Setting(pc, id))); }
+            // Quella di Chrome in sottofondo si propone solo dove serve, in Migliora.
+            foreach (var m in Catalog.All().Where(x => x.Id != Fewer.Secret)) { string id = m.Id; l.Add(One(m.Group == "Prestazioni" ? P : m.Group == "Periferiche" ? D : W, "mod-" + id, m.Title, pc => Setting(pc, id))); }
+            l.Add(One(D, "mouse", "Mouse", MouseCheck)); // per ultimo: intanto si ascolta quanto va, se la persona lo muove
             return l;
         }
 
@@ -102,13 +108,13 @@ namespace OkCapoApp
         static string Short(string s) { int i = s.IndexOf(". ", StringComparison.Ordinal); return i > 0 && i < 140 ? s.Substring(0, i + 1) : s.Length > 150 ? s.Substring(0, 147) + "…" : s; }
 
         // ---- il piano di "Fai tutto tu" --------------------------------------------------------------
-        static List<PlanItem> Plan(ScanResult r)
+        internal static List<PlanItem> Plan(ScanResult r)
         {
             var l = new List<PlanItem>(); var wants = Profile.Wants;
             foreach (var f in r.Findings.Where(f => f.Fix != null))
             {
                 Mod m = null; try { m = Catalog.Find(f.Fix); } catch (Exception) { } if (m == null) continue;
-                l.Add(new PlanItem { Title = m.Title, Why = m.Info, Check = f.Check, Mod = m, Checked = f.Fix != PlanBrake.Id && f.Level != Level.Info });
+                l.Add(new PlanItem { Title = m.Title, Why = m.Info, Check = f.Check, Mod = m, Checked = f.Fix != PlanBrake.Id && f.Fix != "mouse" && f.Level != Level.Info }); // la mira e un gusto: la spunta la mette la persona
             }
             try
             {
@@ -124,15 +130,19 @@ namespace OkCapoApp
             catch (Exception) { }
             // I giochi: quello che si puo preparare senza decidere al posto della persona. Mai con i giochi Riot, e la grafica resta una scelta sua.
             bool calm = r.Pc.Laptop || wants.Contains("silenzio"); var played = Game.Recent().Where(g => !g.IsRiot).Take(5).ToList();
-            try { foreach (var f in GameFile.For("fivem").Where(f => f.Writes)) { var m = f.At("fps").AsMod(); if (m != null && !m.IsOn() && l.All(x => x.Mod == null || x.Mod.Id != m.Id)) l.Add(new PlanItem { Title = m.Title, Why = m.Info + (FiveM.IsRunning ? " Prima chiudi FiveM." : ""), Mod = m, Checked = !FiveM.IsRunning }); } } catch (Exception) { }
-            try { Drs.Together(() => { foreach (var g in played) try { var m = Drs.For(g); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = !calm }); } catch (Exception) { } return 0; }); } catch (Exception) { }
+            try { string wish = Store.Pref("livello|fivem", ""); if (!Tune.Levels.Contains(wish)) wish = "fps"; /* se la persona ha scelto un altro livello, vale il suo */ foreach (var f in GameFile.For("fivem").Where(f => f.Writes)) { var m = f.At(wish).AsMod(); if (m != null && !m.IsOn() && l.All(x => x.Mod == null || x.Mod.Id != m.Id)) l.Add(new PlanItem { Title = m.Title, Why = m.Info + (FiveM.IsRunning ? " Prima chiudi FiveM." : ""), Mod = m, Checked = !FiveM.IsRunning }); } } catch (Exception) { }
+            try { Drs.Together(() => { foreach (var g in played) try { var m = Drs.For(g); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = !calm || Drs.Sheds(m) }); } catch (Exception) { } return 0; }); } catch (Exception) { }
             if (Force.Two) foreach (var g in played) try { var m = Force.Strong(g.Id, g.Title); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = true }); } catch (Exception) { }
-            if (!Permit.On && Profile.Gamer) l.Add(new PlanItem { Title = "Misura ogni partita da sola", Why = "Ti dice gli FPS veri e cosa li frena, senza chiedere conferma ogni volta. Dà al tuo utente un permesso di Windows: vale anche per gli altri programmi che apri tu. Si toglie quando vuoi da Mentre giochi.", Act = Permit.Give, Checked = false });
+            if (!Permit.On && Profile.Gamer) l.Add(new PlanItem { Title = "Misura ogni partita da sola", Why = "Ti dice gli FPS veri e cosa li frena, senza chiedere conferma ogni volta. Dà al tuo utente un permesso di Windows: vale anche per gli altri programmi che apri tu. Si toglie quando vuoi da Mentre giochi.", Act = () => { Permit.Give(); Store.SetPref("misura-fps", "si"); }, Checked = false });
             foreach (var c in CleanTarget.All())
             {
                 CleanResult m; if (!r.Pc.Junk.TryGetValue(c.Id, out m) || m.Bytes < (c.Suggested ? 200L : 1024L) * 1048576 || !c.Suggested && !wants.Contains("spazio") || c.BusyWith != null) continue;
                 l.Add(new PlanItem { Title = c.Title + ": " + (m.Bytes / 1073741824.0).ToString("0.0", It) + " GB", Why = c.Info, Check = c.Suggested ? "pulizia" : null, Clean = c, Checked = c.Suggested });
             }
+            // I giochi fermi: si propongono e basta. A toglierli e Steam, che chiede conferma per ognuno.
+            try { foreach (var g in Still(r.Pc).Take(12)) { string id = g.Id.Substring(6); l.Add(new PlanItem { Title = "Togli " + g.Title + ": " + Gb(g.Size), Why = "L'ultima volta l'hai aperto il " + Since(g) + ".", Check = "giochi-fermi", Game = g, Act = () => { using (Process.Start(new ProcessStartInfo("steam://uninstall/" + id) { UseShellExecute = true })) { } }, Checked = false }); } } catch (Exception) { }
+            // Quello che la persona ha tolto, o a cui ha detto di no, si propone ancora ma la spunta la mette lei.
+            foreach (var x in l.Where(x => x.Mod != null && x.Checked)) { string no = Mod.Minded(x.Mod.Id); if (no.Length == 0) continue; x.Checked = false; x.Why = (no == Mod.Taken ? "L'avevi tolta tu: metti la spunta solo se la rivuoi. " : "L'altra volta hai detto di no: metti la spunta se hai cambiato idea. ") + x.Why; }
             return l;
         }
 
@@ -146,13 +156,15 @@ namespace OkCapoApp
             if (gb >= 8) return Profile.Gamer ? Advice(0, gb + " GB di memoria sono pochi per i giochi recenti", "Chiudi browser e altri programmi prima di giocare. Se un giorno vuoi spendere qualcosa, passare a 16 GB è la spesa che si sente di più.").Go("pagina:mentre", "Vai a Mentre giochi") : Ok(gb + " GB di memoria", d + " Bastano per l'uso normale.");
             return Advice(0, "Solo " + gb + " GB di memoria", "Tieni aperti pochi programmi alla volta. Aggiungere memoria, se il PC lo permette, è la spesa che si sente di più.");
         }
-        internal static Finding MemorySpeed(Pc pc)
+        internal static Finding MemorySpeed(Pc pc) { return MemorySpeed(pc, pc.Sticks); }
+        internal static Finding MemorySpeed(Pc pc, List<Stick> all)
         {
-            var s = pc.Sticks.Where(x => x.Now > 0).ToList(); if (s.Count == 0) return Unknown("Velocità della memoria", "La scheda madre non la comunica a Windows.");
+            var s = all.Where(x => x.Now > 0).ToList(); if (s.Count == 0) return Unknown("Velocità della memoria", "La scheda madre non la comunica a Windows.");
             int now = s.Min(x => x.Now), rated = s.All(x => x.Rated > 0) ? s.Min(x => x.Rated) : 0; string kit = rated > 0 ? "La memoria è venduta per " + rated + " e lavora a " + now + "." : "Lavora a " + now + ".";
-            if (rated == 0) return Info("Memoria a " + now, "La velocità scritta sulla confezione non si capisce da Windows, quindi non la giudico.");
+            if (Bios.BadAt(now)) return Shaky(Bios.Bad(), Stick.Start(now, s[0].Kind) > 0, pc.Laptop); if (rated == 0) return Tamed(kit, now, 0) ?? BoxSays(pc, s, now);
             // Alcune schede madri dichiarano la meta esatta della velocita vera.
             if (now >= rated * 0.93 || now < (s[0].Kind == 34 ? 4000 : 2133) && Math.Abs(now * 2 - rated) <= rated * 0.04) { string t = Bios.LastTest(); return Ok("La memoria va alla sua velocità", kit + (t == null ? "" : " " + t)).Go(Bios.TestLink, "Provala"); }
+            var tamed = Tamed(kit, now, rated); if (tamed != null) return tamed;
             if (pc.Laptop || !pc.KindSure || pc.AllInOne) return Info("La memoria va più piano di quanto potrebbe", kit + " Su questo tipo di PC spesso non si può cambiare.");
             if (pc.Cpu != null && pc.Cpu.IndexOf("Intel", StringComparison.Ordinal) >= 0 && s[0].Kind == 26 && now >= 2666) return Info("La memoria va più piano di quanto potrebbe", kit + " Con alcune schede madri è già il massimo permesso.");
             var f = Advice(s.Count > 2 ? 2 : 4, "La memoria va più piano di quanto potrebbe", kit + " Si sblocca con un'opzione del BIOS, il menu che si apre prima di Windows. Nei giochi è una delle cose gratis che si sentono di più." + (s.Count > 2 ? " Con quattro banchi una velocità più bassa può essere normale." : "")).How(Bios.Steps());
@@ -175,8 +187,12 @@ namespace OkCapoApp
         // La scheda video montata nello slot sbagliato, o non spinta fino in fondo, va con poche corsie. Sui portatili e normale che siano meno.
         static Finding CardSlot(Pc pc)
         {
-            var c = pc.Cards.FirstOrDefault(x => !x.Integrated && !x.Basic); if (c == null) return Info("Nessuna scheda video dedicata", "Qui non c'è uno slot da controllare."); int now, can; PciLink.Read(c.Device, out now, out can); string j = PciLink.Judge(now, can); if (j.Length == 0) return Unknown("Slot della scheda video", "Windows non me lo dice.");
-            string t = "Usa " + now + " corsie su " + can + "."; if (pc.Laptop) return Ok("Collegamento della scheda video", t + " Nei portatili lo decide chi li costruisce."); if (j == "pieno") return Ok("La scheda video è nello slot giusto", t);
+            var c = pc.Cards.FirstOrDefault(x => !x.Integrated && !x.Basic); if (c == null) return Info("Nessuna scheda video dedicata", "Qui non c'è uno slot da controllare."); int now, can; PciLink.Read(c.Device, out now, out can); return Lanes(c.Name, now, can, pc.Laptop);
+        }
+        internal static Finding Lanes(string card, int now, int says, bool laptop)
+        {
+            int can = PciLink.True(card, says); string j = PciLink.Judge(now, can); if (j.Length == 0) return Unknown("Slot della scheda video", "Windows non me lo dice.");
+            string t = "Usa " + now + " corsie su " + can + "."; if (laptop) return Ok("Collegamento della scheda video", t + " Nei portatili lo decide chi li costruisce."); if (j == "pieno") return Ok("La scheda video è nello slot giusto", can < says ? "Usa tutte le sue " + can + " corsie: questo modello è fatto così." : t);
             if (j == "meta") return Info("La scheda video usa metà delle corsie", t + " Nei giochi cambia poco. Se la scheda madre ha uno slot più vicino al processore, quello è il migliore.");
             return Advice(6, "La scheda video è in uno slot lento", t + " Può costare molti FPS e dare scatti.").How(new[] { "A PC spento e staccato dalla corrente, guarda in quale slot è montata.", "Va nello slot lungo più vicino al processore, spinta fino in fondo.", "Se è già lì, toglila e rimettila bene. Se non l'hai mai fatto, fatti aiutare." });
         }
@@ -217,7 +233,8 @@ namespace OkCapoApp
             if (days >= 2) return Advice(0, "Il driver video si è bloccato in " + days + " giorni diversi", "È successo nell'ultimo mese. Prova una versione diversa, anche una più vecchia: la più nuova non è sempre la migliore. Ora hai il " + c.Driver + ".").Go(c.Page, "Pagina ufficiale");
             var known = Faults.For(c.Vendor, c.Name, c.Driver, pc.Win11, pc.Build, pc.Ubr, DateTime.Today); if (known != null) return Advice(3, known[0], known[1]).Go(c.Page, "Pagina ufficiale");
             if (c.Months > 24) return Info("Il driver video è vecchio", c.Say + " Per le schede di qualche anno fa può essere l'ultimo che esiste.").Go(c.Page, "Pagina ufficiale"); if (c.Months < 0) return Ok("Driver video " + c.Driver, "La data non è leggibile. Se i giochi vanno bene, tienilo.");
-            return c.Months > 12 ? Info("Driver video di più di un anno fa", c.Say) : Ok("Driver video recente", c.Say.Replace("È abbastanza recente.", "Se i giochi vanno bene, tienilo."));
+            string hole = Holes.For(c.Vendor, c.Name, c.Driver); if (hole != null) return Advice(2, "Al driver video mancano correzioni di sicurezza", "Hai il " + c.Driver + (c.Date == null ? "" : " del " + Day(c.Date.Value)) + ". " + hole).Go(c.Page, "Pagina ufficiale");
+            return c.Months > 12 ? Info("Driver video di più di un anno fa", c.Say) : c.Months > 6 ? Ok("Driver video " + c.Driver, "È di " + c.Months + " mesi fa. Se i giochi vanno bene, tienilo.") : Ok("Driver video recente", c.Say.Replace("È abbastanza recente.", "Se i giochi vanno bene, tienilo."));
         }
         // Portatile con un monitor attaccato: su molti una presa passa dalla scheda integrata e un'altra va diritta a quella potente.
         internal static Finding Outside(Pc pc)
@@ -241,7 +258,7 @@ namespace OkCapoApp
             {
                 string size = s.Width + "×" + s.Height + (s.LinkName.Length > 0 ? ", " + s.LinkName : "") + ".";
                 string now = Displays.Nice(s.Hz) + " Hz", more = s.Name + " va a " + now + ", può arrivare a " + Displays.Nice(s.Best);
-                if (!s.Slow) yield return Ok(s.Name + " a " + now, "È il massimo che offre a questa risoluzione. " + size);
+                if (!s.Slow) { var ok = Ok(s.Name + " a " + now, "È il massimo che offre a questa risoluzione. " + size); yield return s.Internal || s.Hz < 100 ? ok : ok.How("Queste voci stanno nel menu dello schermo: si apre con i tasti o la levetta sotto o dietro. OkCapo da qui non le può cambiare.", "Tempo di risposta (o Overdrive): scegli il livello veloce. Se dietro alle cose che si muovono vedi un alone chiaro, scendi di uno.", "Bassa latenza, o Low Input Lag: accesa, se c'è.", "Risparmio energetico e contrasto dinamico: spenti. Fanno cambiare la luce da sola mentre giochi."); }
                 else if (s.Internal && Juice.State == 1) yield return Info(more, "Adesso il portatile sta risparmiando batteria. Attacca il caricatore e rifai il controllo: se resta così, da qui lo alzi con un tasto.").Go("ms-settings:display", "Apri Schermo");
                 else yield return Advice(6, more, "I movimenti diventano più fluidi, si vede subito. La tua risoluzione resta com'è. Prima si prova per 15 secondi: se non va, torna da solo com'era.").Do("schermo|" + s.Key, "Prova");
             }
@@ -285,9 +302,11 @@ namespace OkCapoApp
             if (!pc.Battery) return pc.Laptop ? Info("Batteria non trovata", "Windows non ne vede nessuna: è tolta, scollegata o non funziona più.") : Ok("Nessuna batteria", "È un PC fisso."); if (!pc.Laptop) return Ok("Batteria", "È un PC fisso con un gruppo di continuità."); var h = Battery.Health(); if (h.Count == 0) return Unknown("Batteria", "Questo portatile non dice quanto è consumata."); int w = h.Min();
             return w >= 100 ? Info("Batteria al 100%", "È nuova, oppure il produttore non comunica il consumo.") : w < 60 ? Advice(0, "La batteria tiene il " + w + "% di quando era nuova", "Dura molto meno. Se ti serve staccata dalla corrente, si può cambiare.") : Ok("Batteria al " + w + "% di quando era nuova", w < 80 ? "Un po' consumata, è normale col tempo." : "In buona forma.");
         }
+        // Con due schede si dice quale delle due.
+        internal static string Whose(IEnumerable<Card> cards, long luid, int many) { var c = many < 2 ? null : cards.FirstOrDefault(x => x.Luid == luid && luid != 0); return c == null ? "scheda video" : c.Integrated ? "scheda video integrata" : c.Name; }
         static Finding Heat(Pc pc)
         {
-            var l = new List<string>(); string hot = null; foreach (var h in Gpu.Heats().Where(h => h.Temp >= 15 && h.Temp <= 125)) { l.Add("scheda video " + h.Temp.ToString("0", It) + " °C"); if (h.Max >= 70 && h.Temp >= h.Max - 3) hot = "La scheda video è al limite"; }
+            var l = new List<string>(); string hot = null; var all = Gpu.Heats().Where(h => h.Temp >= 15 && h.Temp <= 125).ToList(); foreach (var h in all) { l.Add(Whose(pc.Cards, h.Luid, all.Count) + " " + h.Temp.ToString("0", It) + " °C"); if (h.Max >= 70 && h.Temp >= h.Max - 3) hot = "La scheda video è al limite"; }
             foreach (var d in pc.Disks.Where(d => d.Smart)) { l.Add("disco " + d.Temp + " °C"); if (d.Temp >= 75) hot = hot ?? "Il disco è molto caldo"; }
             if (l.Count == 0) return Unknown("Temperature", "Questo PC non le comunica a Windows."); string t = "Adesso: " + string.Join(", ", l.ToArray()) + ".";
             return hot != null ? Advice(4, hot, t + " Pulisci le prese d'aria dalla polvere e non coprirle. Se succede spesso, fallo vedere.") : Ok("Temperature normali adesso", t + (Guard.Enabled ? " Contano di più mentre giochi: il guardiano controlla anche allora la scheda video." : " Contano di più mentre giochi. Se vuoi, il guardiano (in Impostazioni) può tenere d'occhio la scheda video."));
@@ -347,12 +366,15 @@ namespace OkCapoApp
             }
             var k = Known.FirstOrDefault(x => x.Build == pc.Build); if (k == null) return Info("Windows 11, versione " + pc.Version, "È una versione che non conosco, forse più nuova di questa app."); var end = work ? k.Work : k.Home; string name = "Windows " + k.Name;
             if (DateTime.Now > end.AddDays(1)) return Bad(10, name + " non riceve più protezioni", "Per questa edizione gli aggiornamenti di sicurezza sono finiti il " + Day(end) + ". Passare alla versione nuova è gratis.").Go(go, "Apri Windows Update");
-            // Il livello di novembre 2026: chi sta sotto e indietro di sicuro, anche quando questa app sara vecchia.
-            int floor = pc.Build == 28000 ? 3501 : pc.Build == 26200 || pc.Build == 26300 || pc.Build == 26100 ? 9974 : 0;
-            if (pc.Ubr > 0 && pc.Ubr < floor) return Advice(6, name + " è rimasto indietro", "Manca almeno l'aggiornamento di sicurezza di novembre 2026.").Go(go, "Apri Windows Update");
+            if (Levels.Behind(pc.Build, pc.Ubr)) { string stuck = Levels.Stuck(pc.Build, pc.Ubr); return Advice(6, name + " è rimasto indietro", (stuck == null ? "Manca almeno l'aggiornamento di sicurezza di novembre 2026." : "L'ultimo aggiornamento di sicurezza che ha è di " + stuck + ", e ne esce uno al mese.") + " Se Windows dice che è tutto a posto, premi lo stesso “Controlla aggiornamenti”.").Go(go, "Apri Windows Update").How(Levels.Steps); }
             return end < DateTime.Now.AddDays(90) ? Advice(3, name + " sta per scadere", "Riceve protezioni fino al " + Day(end) + ". Conviene passare alla versione nuova, è gratis.").Go(go, "Apri Windows Update") : Ok(name, "Riceve protezioni fino al " + Day(end) + ".");
         }
-        static Finding Pending(Pc pc) { var u = Updates.Read(); return Make(u.Level, u.Level == Level.Problem ? 8 : u.Level == Level.Advice ? 4 : 0, u.Title, u.Detail).Go(u.Level == Level.Ok ? null : "pagina:novita", "Vedi quali"); }
+        static Finding Pending(Pc pc) { return Waiting(Updates.Read(), pc.Build, pc.Ubr); }
+        internal static Finding Waiting(Updates u, int build, int ubr)
+        {
+            if (u.Level == Level.Ok && Levels.Behind(build, ubr)) return Info("Windows non trova aggiornamenti, ma è indietro", "Dice che non c'è niente da installare, però gli ultimi non li ha. Guarda la voce “Versione di Windows”: lì c'è cosa fare.");
+            return Make(u.Level, u.Level == Level.Problem ? 8 : u.Level == Level.Advice ? 4 : 0, u.Title, u.Detail).Go(u.Level == Level.Ok ? null : "pagina:novita", "Vedi quali");
+        }
         static Finding RebootPending(Pc pc) { return Updates.RebootWaiting() ? Advice(2, "Windows aspetta un riavvio", "Un aggiornamento si completa solo riavviando. Scegli Riavvia, non Arresta.") : Ok("Nessun riavvio in sospeso", "Gli aggiornamenti installati sono completi."); }
         static Finding Uptime(Pc pc) { var t = Pc.Uptime; int d = (int)t.TotalDays; return d >= 14 ? Advice(1, "Il PC non si riavvia da " + d + " giorni", "Un riavvio ogni tanto risolve lentezze e piccoli blocchi. Usa Riavvia: Arresta a volte non basta.") : Ok("Ultimo riavvio: va bene", d == 0 ? "L'ultimo riavvio è di oggi o di ieri." : "L'ultimo riavvio è di " + N(d, "giorno", "giorni") + " fa."); }
         static Finding Trim(Pc pc)
@@ -409,7 +431,7 @@ namespace OkCapoApp
         }
         static Finding SecureBoot(Pc pc) { if (!Safety.Uefi) return Info("Avvio protetto non disponibile", "Questo PC si avvia nel modo vecchio, che non lo prevede. Non accenderlo dal BIOS: Windows potrebbe non partire più."); var s = Safety.SecureBoot(); return s == null ? Unknown("Avvio protetto", "Windows non mi dice se è acceso.") : s.Value ? Ok("Avvio protetto acceso", "Impedisce ai virus di partire prima di Windows. Lo chiedono anche alcuni giochi online.") : Info("Avvio protetto spento", "Non è un guasto. Alcuni giochi online, come VALORANT, lo pretendono: si accende dal BIOS, meglio con qualcuno di esperto accanto."); }
         static Finding TpmChip(Pc pc) { int t = Safety.TpmVersion(); return t == 2 ? Ok("Chip di sicurezza presente", "È il TPM 2.0, richiesto da Windows 11 e da alcuni giochi.") : t < 0 ? Unknown("Chip di sicurezza", "Windows non mi dice se c'è.") : Info(t == 1 ? "Chip di sicurezza vecchio" : "Chip di sicurezza assente o spento", "Serve per Windows 11 e per alcuni giochi online. Spesso c'è ma va acceso dal BIOS."); }
-        static Finding MemoryIntegrity(Pc pc) { var m = Safety.MemoryIntegrity(); return m == null ? Unknown("Integrità della memoria", "Windows non mi dice se è accesa.") : m.Value ? Ok("Integrità della memoria accesa", "Protegge dai driver pericolosi. Può costare poco in alcuni giochi, ma è una protezione vera.") : Info("Integrità della memoria spenta", "È una protezione in più contro i driver pericolosi. Se vuoi accenderla lo fai tu, da Sicurezza di Windows. OkCapo non la tocca.").Go("windowsdefender://coreisolation", "Apri Sicurezza"); }
+        static Finding MemoryIntegrity(Pc pc) { var m = Safety.MemoryIntegrity(); return m == null ? Unknown("Integrità della memoria", "Windows non mi dice se è accesa.") : m.Value ? Ok("Integrità della memoria accesa", "Protegge dai driver pericolosi." + (pc.Win11 ? " Da ottobre 2026 Windows 11 l'accende da solo." : "") + " Può costare qualche FPS dove frena il processore, ma è una protezione vera e alcuni giochi la pretendono.") : Info("Integrità della memoria spenta", "È una protezione in più contro i driver pericolosi. Se vuoi accenderla lo fai tu, da Sicurezza di Windows. OkCapo non la tocca.").Go("windowsdefender://coreisolation", "Apri Sicurezza"); }
 
         // ---- salute: quello che Windows ha annotato --------------------------------------------------------
         static string Memory1(string log, int days) { var s = Logs.Since(log); return s > DateTime.Now.AddDays(-days) ? " Il registro di Windows parte dal " + Day(s) + "." : ""; }
@@ -418,16 +440,17 @@ namespace OkCapoApp
             var l = Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41) and " + Logs.Days(90) + "]]", 200); Func<Event1, string, string> v = (e, n) => { string x; return e.Named.TryGetValue(n, out x) ? x : ""; };
             l = l.Where(e => v(e, "BugcheckCode") == "0" || v(e, "BugcheckCode") == "").ToList(); int held = l.Count(e => v(e, "LongPowerButtonPressDetected") == "true" || v(e, "PowerButtonTimestamp").Length > 1), n0 = l.Count; string from = Memory1("System", 90);
             if (n0 == 0) return Ok("Nessuno spegnimento improvviso", "Negli ultimi tre mesi il PC si è sempre spento bene." + from); string d = "L'ultima volta il " + Day(l.Max(e => e.When)) + ". Può essere la corrente, il pulsante tenuto premuto o un blocco: Windows non sa dire quale." + (held > 0 ? " In " + N(held, "caso risulta", "casi risulta") + " premuto il pulsante." : "") + from;
+            string mem = l.Any(e => e.When > DateTime.Now.AddDays(-30)) ? Blame() : ""; if (mem.Length > 0) return Advice(3, "Il PC si è spento di colpo " + N(n0, "volta", "volte") + " in tre mesi", d + mem).Go(Bios.TestLink, "Prova la memoria");
             return n0 >= 4 && l.Any(e => e.When > DateTime.Now.AddDays(-30)) ? Advice(2, "Il PC si è spento di colpo " + n0 + " volte in tre mesi", d + " Se non sei stato tu, controlla cavo e presa.") : Info("Il PC si è spento di colpo " + N(n0, "volta", "volte") + " in tre mesi", d);
         }
         static Finding BlueScreens(Pc pc)
         {
             var l = Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and (EventID=1001) and " + Logs.Days(90) + "]]", 100).Select(e => e.When).ToList(); foreach (var e in Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41) and " + Logs.Days(90) + "]]", 200)) { string x; if (e.Named.TryGetValue("BugcheckCode", out x) && x.Length > 0 && x != "0" && !l.Any(d => Math.Abs((d - e.When).TotalMinutes) < 30)) l.Add(e.When); } int month = l.Count(d => d > DateTime.Now.AddDays(-30)); string from = Memory1("System", 90);
             if (l.Count == 0) return Ok("Nessuna schermata di errore", "Negli ultimi tre mesi Windows non ne ha annotate." + from); string t = "L'ultima il " + Day(l.Max()) + "." + from;
-            if (month >= 2) return Bad(8, month + " schermate blu nell'ultimo mese", t + " Succede per un driver o per un pezzo difettoso. Pensa a cosa hai installato o cambiato poco prima della prima.").Go("ms-settings:windowsupdate", "Apri Windows Update"); return month == 1 ? Advice(2, "Una schermata blu nell'ultimo mese", t + " Una sola può capitare. Se si ripete, va capita la causa.") : Info("Schermate blu in passato: " + l.Count, t + " Da più di un mese non succede.");
+            string mem = month > 0 ? Blame() : ""; if (month >= 2 && mem.Length > 0) return Bad(8, month + " schermate blu nell'ultimo mese", t + mem + " Se la prova va bene, pensa a un driver.").Go(Bios.TestLink, "Prova la memoria"); if (month >= 2) return Bad(8, month + " schermate blu nell'ultimo mese", t + " Succede per un driver o per un pezzo difettoso. Pensa a cosa hai installato o cambiato poco prima della prima.").Go("ms-settings:windowsupdate", "Apri Windows Update"); return month == 1 ? Advice(2, "Una schermata blu nell'ultimo mese", t + " Una sola può capitare. Se si ripete, va capita la causa.") : Info("Schermate blu in passato: " + l.Count, t + " Da più di un mese non succede.");
         }
         // I giorni in cui la scheda video si e bloccata, contati una volta sola.
-        static List<DateTime> VideoDays(Pc pc, int days)
+        internal static List<DateTime> VideoDays(Pc pc, int days)
         {
             var l = Logs.Read("System", "*[System[(Provider[@Name='Display'] and EventID=4101 or Provider[@Name='nvlddmkm'] and (EventID=153 or EventID=13 or EventID=14)) and " + Logs.Days(days) + "]]", 300).Select(e => e.When).ToList(); var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "117", "141", "142", "1a8", "1b0", "1b8" };
             foreach (var e in Logs.Read("Application", "*[System[Provider[@Name='Windows Error Reporting'] and (EventID=1001) and " + Logs.Days(days) + "] and EventData[Data='LiveKernelEvent']]", 500).Where(e => e.Data.Count > 5 && codes.Contains(e.Data[5].Trim())).GroupBy(e => e.Data.Count > 19 && e.Data[19].Length > 0 ? e.Data[19] : e.When.Ticks.ToString())) l.Add(e.Min(x => x.When));
@@ -439,11 +462,6 @@ namespace OkCapoApp
             var l = VideoDays(pc, 120); int now = l.Count(d => d > DateTime.Now.AddDays(-30)); string from = Memory1(Shorter("System", "Application"), 120); if (l.Count == 0) return Ok("La scheda video non risulta mai bloccata", "Ho guardato quello che Windows ha annotato, fino a quattro mesi fa. Uno schermo nero, però, a volte non lascia tracce." + from);
             string t = "L'ultima volta il " + Day(l.Max()) + "."; if (now >= 2) return Advice(4, "La scheda video si è bloccata in " + now + " giorni diversi", t + " Controlla temperatura e alimentazione, e prova un'altra versione del driver." + from).Go("pagina:novita", "Vedi il driver");
             return now == 1 ? Info("La scheda video si è bloccata una volta nell'ultimo mese", t + from) : Info("In passato la scheda video si è bloccata", "In " + N(l.Count, "giorno", "giorni diversi") + ". " + t + " Da più di un mese non succede." + from);
-        }
-        static Finding HardwareErrors(Pc pc)
-        {
-            var bad = Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2) and " + Logs.Days(90) + "]]", 100); if (bad.Count > 0) return Bad(10, "Un componente ha dato errori gravi", "Windows ne ha annotati " + (bad.Count >= 100 ? "almeno " : "") + bad.Count + " in tre mesi, l'ultimo il " + Day(bad.Max(e => e.When)) + ". Se hai aumentato le velocità nel BIOS, rimettile normali. Altrimenti fai controllare il PC.");
-            int small = Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-WHEA-Logger'] and Level=3 and " + Logs.Days(30) + "]]", 200).Count; return small > 10 ? Advice(3, "Un componente corregge spesso piccoli errori", (small >= 200 ? "Almeno " : "") + small + " volte nell'ultimo mese. Il PC li ripara da solo, ma può essere il segno di un pezzo spinto troppo o di un contatto non perfetto.") : Ok("Nessun errore dai componenti", "Processore, memoria e scheda madre non segnalano guasti." + Memory1("System", 90));
         }
         static Finding DiskErrors(Pc pc)
         {
@@ -470,7 +488,10 @@ namespace OkCapoApp
         }
         static Finding Wifi(Pc pc)
         {
-            var n = Net.Current(); if (n == null) return Info("Segnale Wi-Fi", "Adesso il PC non è collegato."); if (n.Kind != NetKind.Wifi) return Ok("Il Wi-Fi non serve adesso", "Il PC usa un altro collegamento."); var w = WifiInfo.Read(); if (w == null || w.Dbm == 0) return Unknown("Segnale Wi-Fi", "Windows non me lo fa leggere."); string t = w.Say;
+            var n = Net.Current(); var w = n != null && n.Kind == NetKind.Wifi ? WifiInfo.Read() : null; bool away = n == null, needed = away || n.Kind == NetKind.Wifi; Air air; try { air = Air.Look(n == null || n.Kind != NetKind.Wifi); } catch (Exception e) { Store.Log("Wi-Fi non guardato: " + e.Message); air = new Air(); }
+            // Prima il guasto vero, se c'e: spiega anche il segnale basso e il collegamento che manca.
+            var c = air.Judge(w); var say = Air.Say(c, pc.Laptop, w != null && w.Band == 2 ? air.Better(w.Mhz) : 0); if (say != null && (needed || c == Air.Case.Deaf || c == Air.Case.Broken)) return (needed ? Advice(c == Air.Case.Deaf ? 4 : 3, say[0], say[1]) : Info(say[0], say[1] + " Adesso usi un altro collegamento, quindi non ti toglie niente.")).Go("pagina:rete", "Vai a Rete");
+            if (away) return Info("Segnale Wi-Fi", "Adesso il PC non è collegato."); if (n.Kind != NetKind.Wifi) return Ok("Il Wi-Fi non serve adesso", "Il PC usa un altro collegamento."); if (w == null || w.Dbm == 0) return Unknown("Segnale Wi-Fi", "Windows non me lo fa leggere."); string t = w.Say;
             if (w.Dbm < -75) return Advice(3, "Il segnale Wi-Fi è molto debole", t).Go("pagina:rete", "Vai a Rete"); return w.Dbm < -67 ? Advice(2, "Il segnale Wi-Fi è debole", t).Go("pagina:rete", "Vai a Rete") : w.Band == 2 && w.Links < 2 ? Info("Sei sulla rete Wi-Fi più lenta", t + " Se il router ha anche la rete 5 GHz, di solito è più veloce.").Go("pagina:rete", "Vai a Rete") : Ok("Segnale Wi-Fi buono", t);
         }
         static Finding Router(Pc pc)

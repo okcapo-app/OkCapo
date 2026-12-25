@@ -13,28 +13,28 @@ namespace OkCapoApp
     // Le voci sono quelle pubblicate da Microsoft: learn.microsoft.com/windows-hardware/customize/power-settings
     public static class PlanBrake
     {
-        public const string Id = "processore-libero";
+        public const string Id = "processore-libero", UsbId = "usb-sveglio"; const string UsbGroup = "2a737441-1930-4402-8d77-b2bebba308a3", UsbItem = "48e6b7a6-50f5-4782-a5d4-53bb8f07e226"; // il riposo delle prese USB
         const string Group = "54533251-82be-4824-96c1-47b60b740d00", Boost = "be337238-0d82-4146-a960-4f3749d470c7", Idle = "5d76a2ca-e8c0-402f-a133-2158492d58ad";
         static readonly string[] Top = { "bc5038f7-23e0-4960-96da-33abaf5935ec", "bc5038f7-23e0-4960-96da-33abaf5935ed" }, Cap = { "75b0ae3f-bce0-45a7-8c89-c9611c25e100", "75b0ae3f-bce0-45a7-8c89-c9611c25e101" }; // la seconda e per i processori con due tipi di nuclei
         [DllImport("powrprof.dll")] static extern uint PowerReadACValueIndex(IntPtr root, ref Guid plan, ref Guid group, ref Guid item, out uint v);
         [DllImport("powrprof.dll")] static extern uint PowerReadACDefaultIndex(IntPtr root, ref Guid kind, ref Guid group, ref Guid item, out uint v);
         [DllImport("powrprof.dll")] static extern uint PowerWriteACValueIndex(IntPtr root, ref Guid plan, ref Guid group, ref Guid item, uint v);
         // Le prove ne mettono di finti: il piano vero non si tocca.
-        public static Func<string, string, int> Read = (plan, item) => { Guid p = new Guid(plan), g = new Guid(Group), i = new Guid(item); uint v; return PowerReadACValueIndex(IntPtr.Zero, ref p, ref g, ref i, out v) == 0 && v <= int.MaxValue ? (int)v : -1; };
+        public static Func<string, string, int> Read = (plan, item) => { Guid p = new Guid(plan), g = new Guid(item == UsbItem ? UsbGroup : Group), i = new Guid(item); uint v; return PowerReadACValueIndex(IntPtr.Zero, ref p, ref g, ref i, out v) == 0 && v <= int.MaxValue ? (int)v : -1; };
         public static Action<string, string, int> Write = (plan, item, n) =>
         {
-            Guid p = new Guid(plan), g = new Guid(Group), i = new Guid(item); uint rc = PowerWriteACValueIndex(IntPtr.Zero, ref p, ref g, ref i, (uint)n);
+            Guid p = new Guid(plan), g = new Guid(item == UsbItem ? UsbGroup : Group), i = new Guid(item); uint rc = PowerWriteACValueIndex(IntPtr.Zero, ref p, ref g, ref i, (uint)n);
             if (rc != 0) throw new Friendly("Windows non mi lascia cambiare il piano energetico (codice " + rc + ")."); if (Native.ActivePlan() == plan) Native.SetPlan(plan);
         };
         static int Factory(string item) { Guid p = new Guid(Catalog.Balanced), g = new Guid(Group), i = new Guid(item); uint v; return PowerReadACDefaultIndex(IntPtr.Zero, ref p, ref g, ref i, out v) == 0 && v > 0 && v <= 6 ? (int)v : 2; }
         static bool Held(string item, int v) { return v >= 0 && (Top.Contains(item) ? v < 100 : Cap.Contains(item) ? v > 0 : item == Boost ? v == 0 : v == 1); }
         static Slot[] Of(string p) { return new[] { One(p, "massimo", Top[0], 100), One(p, "massimo-2", Top[1], 100), One(p, "accelerazione", Boost, Factory(Boost)), One(p, "tetto", Cap[0], 0), One(p, "tetto-2", Cap[1], 0), One(p, "riposo", Idle, 0) }; }
         // Gli altri piani gia toccati restano nell'elenco solo per poterli rimettere com'erano: accendendo non si toccano. Un piano che non esiste piu si dimentica.
-        static IEnumerable<Slot> Others(string plan)
+        static IEnumerable<Slot> Others(string plan, string mine, Func<string, Slot[]> make)
         {
-            var kept = Store.All().Where(k => k.Id == Id && k.Slot.IndexOf('@') > 0 && !k.Slot.EndsWith("@" + plan, StringComparison.Ordinal)).ToList(); if (kept.Count == 0 || Read(plan, Boost) < 0 && Read(plan, Top[0]) < 0) return new Slot[0];
+            var kept = Store.All().Where(k => k.Id == mine && k.Slot.IndexOf('@') > 0 && !k.Slot.EndsWith("@" + plan, StringComparison.Ordinal)).ToList(); if (kept.Count == 0 || Read(plan, Boost) < 0 && Read(plan, Top[0]) < 0) return new Slot[0];
             Guid g; Func<Kept, string> of = k => k.Slot.Substring(k.Slot.IndexOf('@') + 1); var gone = kept.Where(k => !Guid.TryParse(of(k), out g) || Read(of(k), Top[0]) < 0 && Read(of(k), Boost) < 0).ToList(); if (gone.Count > 0) Store.Update(new Kept[0], gone);
-            return kept.Except(gone).Select(of).Distinct().SelectMany(p => Of(p)).Select(s => { var k = Store.Find(Id, s.Id); var cur = s.Get(); s.Off = k != null && Values.Same(k.Ours, cur) ? k.Orig : cur; s.Is = v => true; return s; }).ToList();
+            return kept.Except(gone).Select(of).Distinct().SelectMany(p => make(p)).Select(s => { var k = Store.Find(mine, s.Id); var cur = s.Get(); s.Off = k != null && Values.Same(k.Ours, cur) ? k.Orig : cur; s.Is = v => true; return s; }).ToList();
         }
         // Il valore porta con se il suo piano: se poi se ne usa un altro, l'annullo torna comunque su quello giusto.
         static bool Split(object v, out string plan, out int n) { var x = (v as string ?? "").Split('|'); plan = x[0]; n = -1; Guid g; return x.Length == 2 && Guid.TryParse(x[0], out g) && int.TryParse(x[1], NumberStyles.None, CultureInfo.InvariantCulture, out n); }
@@ -54,9 +54,13 @@ namespace OkCapoApp
             return new Mod
             {
                 Id = Id, Group = "Prestazioni", Title = "Processore senza freni nel piano energetico", Info = "Toglie i limiti messi al processore quando il PC è attaccato alla corrente. A batteria non cambia niente.", Beware = "Se li hai messi tu per scaldare meno o fare meno rumore, lasciali.",
-                Slots = Of(plan).Concat(Others(plan)).ToArray()
+                Slots = Of(plan).Concat(Others(plan, Id, Of)).ToArray()
             };
         }
+        // Le prese USB a riposo: di fabbrica Windows le addormenta quando non lavorano, anche con la corrente attaccata.
+        static Slot[] Usb(string p) { var s = One(p, "usb", UsbItem, 0); s.Off = p + "|1"; return new[] { s }; }
+        public static bool UsbKnown { get { try { return Read(Native.ActivePlan(), UsbItem) >= 0; } catch (Friendly) { return false; } } }
+        public static Slot[] UsbSlots() { string plan; try { plan = Native.ActivePlan(); } catch (Friendly) { plan = Catalog.Balanced; } return Usb(plan).Concat(Others(plan, UsbId, Usb)).ToArray(); }
         // Cosa c'e di frenato, a parole. null = niente.
         public static string Why()
         {
@@ -154,7 +158,7 @@ namespace OkCapoApp
         }
         static IEnumerable<Finding> Oddities(Pc pc)
         {
-            var l = Tricks.Find(Tricks.Options); if (l.Count == 0) { yield return Ok("Opzioni di avvio", "Non ho trovato i trucchi sbagliati che conosco."); yield break; }
+            var l = Tricks.Find(Tricks.Options); var rest = Leftovers(pc.Managed); if (l.Count + rest.Count == 0) { yield return Ok("Trucchi lasciati da altri", "Non ho trovato quelli che conosco, né all'avvio né tra i valori di Windows."); yield break; } foreach (var x in rest) yield return x;
             foreach (var x in l) if (x[2] == "si") yield return Advice(x[0].Contains("processori") ? 0 : 2, x[0], x[1]).How("Premi Start, scrivi “msconfig” e aprilo.", "Scheda Opzioni di avvio, poi Opzioni avanzate.", "Togli la spunta da “Numero di processori” e da “Quantità massima di memoria”, premi OK e riavvia."); else yield return Info(x[0], x[1]);
         }
         static Finding Hidden(Pc pc) { string off, gone; Asleep.Look(out off, out gone); return HiddenSays(off, gone, pc.Laptop, pc.Cards.Count > 0 && pc.Cards.All(c => c.Integrated || c.Basic), Juice.State); }

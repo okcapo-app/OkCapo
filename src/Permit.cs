@@ -69,17 +69,17 @@ namespace OkCapoApp
     // Una partita misurata: la stessa strada per la finestra e per il guardiano.
     public class Session : IDisposable
     {
-        readonly FpsMeter meter; readonly Witness eye; readonly Brake brake = new Brake(); readonly Game game; volatile ICollection<int> pids;
+        readonly FpsMeter meter; readonly Witness eye; readonly Brake brake = new Brake(); readonly Game game; volatile ICollection<int> pids; Proof proof; // proof = la prova da sola, gira mentre si gioca
         public static bool Wanted(Game g) { return g != null && !g.IsRiot && Permit.On && Store.Pref("misura-fps", "") == "si"; }
         Session(Game g, ICollection<int> p) { game = g; pids = p; meter = new FpsMeter { Quiet = true, Only = x => pids.Contains(x) && Hush.Front() == x }; eye = new Witness { Game = () => pids }; }
         // Solo se si puo senza chiedere niente: il guardiano non fa mai comparire conferme.
         public static Session Begin(Game g, ICollection<int> p)
         {
-            if (!Wanted(g)) return null; var s = new Session(g, p); try { s.meter.Start(); s.eye.Start(); return s; } catch (Exception e) { Store.Log("Guardiano, misura non partita: " + e.Message); s.Dispose(); return null; }
+            if (!Wanted(g)) return null; var s = new Session(g, p); try { s.meter.Start(); s.eye.Start(); s.proof = Proof.For(g, s.meter, () => s.pids, () => Proof.Capped(s.meter, s.brake)); s.proof.Start(); return s; } catch (Exception e) { Store.Log("Guardiano, misura non partita: " + e.Message); s.Dispose(); return null; }
         }
         public void Look(ICollection<int> p) { if (p.Count > 0) pids = p; if (pids.Contains(Hush.Front())) brake.Look(); }
-        public string End() { try { var r = Keep(meter, brake, eye, game, Turbo.Mine); if (r == null) return null; var j = StutterReport.Load(game.Id); return r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori. " + (j == null ? "" : j.Title + "."); } finally { Dispose(); } }
-        public void Dispose() { eye.Dispose(); meter.Dispose(); }
+        public string End() { if (proof != null) proof.Leave(); try { var r = Keep(meter, brake, eye, game, Turbo.Mine); if (r == null) return null; if (proof != null && proof.Mixed) Matches.Mix(r.When); var j = StutterReport.Load(game.Id); return r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori. " + (j == null ? "" : j.Title + ".") + (proof == null ? "" : proof.Told); } finally { Dispose(); } }
+        public void Dispose() { if (proof != null) proof.Leave(); eye.Dispose(); meter.Dispose(); }
         // Prima la partita corta spariva in silenzio: adesso resta scritto quando, e la pagina Gioca lo dice.
         static void Short(Game g, double seconds) { Store.Log("Partita troppo corta per la misura: " + g.Title + ", " + seconds.ToString("0") + " secondi buoni su 60"); Store.SetPref("corta|" + g.Id, DateTime.Now.ToString("yyyyMMddHHmm", System.Globalization.CultureInfo.InvariantCulture)); }
         public static bool WasShort(string id) { return Store.Pref("corta|" + id, "").Length > 0; }
@@ -89,7 +89,7 @@ namespace OkCapoApp
             var r = m.Result(null, 20); if (r == null || r.Seconds < 60) { Short(g, r == null ? 0 : r.Seconds); return null; } Store.SetPref("corta|" + g.Id, null); int[] hz; try { hz = Displays.All().Select(s => s.Hz).ToArray(); } catch (Friendly) { hz = new int[0]; }
             r.Game = g.Id; r.Boost = boost; r.Card = b.Card; r.State = Brake.Judge(r.Card, r.Average, hz); r.Trouble = b.Trouble; if (r.Trouble.Length == 0 && eye != null) r.Trouble = eye.Trouble; Matches.Add(r); var path = m.Path(20); if (path != null) { path.Save(g.Id); if (eye != null) eye.Explain(path.Drops); Drop.Save(g.Id, path.Drops); } else Trail.Forget(g.Id); Store.SetPref("corrente|" + g.Id, r.State == "scheda" && b.Tight >= 50 ? b.Tight.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
             if (eye != null) { DateTime first; var big = m.Pauses(out first); StutterReport.From(big, first, r.Seconds, 1000 / r.Average, eye.Judge).Save(g.Id); }
-            Store.Log("Partita misurata: " + g.Title + ", " + r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori"); return r;
+            Store.Log("Partita misurata: " + g.Title + ", " + r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori" + (r.Tiny > 0 ? ", " + r.Tiny.ToString("0") + " nello 0,1% più lento" : "")); return r;
         }
     }
 }

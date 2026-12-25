@@ -213,6 +213,11 @@ namespace OkCapoApp
         static int Ask(uint node, uint pid) { var k = new Key { Id = new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), Pid = pid }; uint type; var b = new byte[16]; int size = 16; return CM_Get_DevNode_PropertyW(node, ref k, out type, b, ref size, 0) == 0 && size >= 4 ? BitConverter.ToInt32(b, 0) : 0; }
         // now = corsie usate, can = corsie che la scheda sa usare. 0 = non si sa.
         public static void Read(string device, out int now, out int can) { now = can = 0; uint n; if (string.IsNullOrEmpty(device) || CM_Locate_DevNodeW(out n, device, 0) != 0) return; now = Ask(n, 10); can = Ask(n, 12); }
+        // Schede da PC fisso che di fabbrica hanno meno corsie: il chip ne dichiara 16, ma sul circuito ce ne sono 8 o 4. Li non c'e niente da spostare.
+        const string Eight = @"RTX\s*(3050|4060|5050|5060)(\s*Ti)?\b|RX\s*(5500|6600|6650|7600)(\s*XT)?\b|Arc\b.*\b(A310|A380|B570|B580)\b", Four = @"RX\s*(6400|6500\s*XT)\b";
+        // Quante ne ha davvero: 0 = come dice Windows.
+        internal static int Born(string card) { string c = (card ?? "").Replace("(TM)", ""); return Regex.IsMatch(c, Four, RegexOptions.IgnoreCase) ? 4 : Regex.IsMatch(c, Eight, RegexOptions.IgnoreCase) ? 8 : 0; }
+        internal static int True(string card, int can) { int b = Born(card); return b > 0 && can > b ? b : can; }
         public static string Judge(int now, int can) { return now <= 0 || can <= 0 ? "" : now * 4 <= can && now <= 4 ? "lento" : now * 2 <= can ? "meta" : "pieno"; }
     }
 }

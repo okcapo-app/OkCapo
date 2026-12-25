@@ -25,7 +25,7 @@ namespace OkCapoApp
         }
         // A finestra nascosta la pagina e le immagini si lasciano andare: quella memoria serve al gioco. Quando la finestra torna, la pagina si rifa.
         bool resting;
-        void Rest() { resting = true; visit++; page.Child = null; Art.Forget(); Task.Delay(1500).ContinueWith(t => { if (resting) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); } }); }
+        void Rest() { resting = true; visit++; page.Child = null; faces.Clear(); band = null; if (!lowering) { lowerTell = null; lowerDone = null; } /* la fascia dei processi si tirava dietro tutta la pagina, copertine comprese */ Art.Forget(); Task.Delay(1500).ContinueWith(t => { if (resting) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); } }); }
         internal void Wake() { if (!resting) return; resting = false; Go(Here); }
         void Toast(string t)
         {

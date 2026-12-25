@@ -47,17 +47,20 @@ namespace OkCapoApp
         // null = non si riesce a sapere: allora non si rallenta nessuno.
         public static HashSet<int> Active() { return Active(false); }
         // talking = solo chi usa il microfono, cioe chi e in chiamata.
-        public static HashSet<int> Active(bool talking)
+        public static HashSet<int> Active(bool talking) { return Ask(talking, false); }
+        // Per chiudere un programma bisogna esserne sicuri: se anche un solo dispositivo non si lascia leggere, chi suona li non si vede, ed e come non sapere niente. Si riprova una volta, perche a volte stanno solo staccando le cuffie.
+        public static HashSet<int> Sure(bool talking) { return Ask(talking, true); }
+        static HashSet<int> Ask(bool talking, bool sure)
         {
-            HashSet<int> found = null; var t = new Thread(() => { try { found = Read(talking ? 1 : 2); } catch (Exception) { } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.MTA); t.Start(); return t.Join(4000) ? found : null;
+            HashSet<int> found = null; var t = new Thread(() => { int flow = talking ? 1 : 2; try { found = Read(flow, sure); } catch (Exception) { } if (found == null && sure) try { found = Read(flow, true); } catch (Exception) { } }) { IsBackground = true }; t.SetApartmentState(ApartmentState.MTA); t.Start(); return t.Join(4000) ? found : null;
         }
-        static HashSet<int> Read(int flow)
+        static HashSet<int> Read(int flow, bool sure)
         {
             var l = new HashSet<int>(); var e = (IEnumerator)new Enumerator(); ICollection all; if (e.Endpoints(flow, 1, out all) != 0) return null; int n; all.Count(out n); var id = new Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
             for (int i = 0; i < n; i++)
             {
-                IDevice d; object o; ISessions s; int k; if (all.Item(i, out d) != 0 || d.Activate(ref id, 23, IntPtr.Zero, out o) != 0 || ((IManager)o).Sessions(out s) != 0 || s.Count(out k) != 0) continue;
-                for (int j = 0; j < k; j++) { IControl c; int state, pid; if (s.Get(j, out c) == 0 && c.State(out state) == 0 && state == 1 && c.Pid(out pid) >= 0 && pid > 0) l.Add(pid); }
+                IDevice d; object o; ISessions s; int k; if (all.Item(i, out d) != 0 || d.Activate(ref id, 23, IntPtr.Zero, out o) != 0 || ((IManager)o).Sessions(out s) != 0 || s.Count(out k) != 0) { if (sure) return null; continue; }
+                for (int j = 0; j < k; j++) { IControl c; int state, pid; if (s.Get(j, out c) != 0 || c.State(out state) != 0) { if (sure) return null; continue; } if (state == 1 && c.Pid(out pid) >= 0 && pid > 0) l.Add(pid); }
             }
             return l;
         }
@@ -148,45 +151,82 @@ namespace OkCapoApp
             bool had = Mine; if (!Take()) return false; if (had) return true;
             try { Precedence.Recover(); } catch (Exception e) { Store.Log("Recupero prima della partita: " + e.Message); } try { Hush.Recover(); } catch (Exception e) { Store.Log("Recupero prima della partita: " + e.Message); } return true;
         }
-        public static bool Start(ICollection<int> game, bool quiet) { if (!Hold()) return false; Precedence.Start(); if (quiet) Hush.Start(game); return true; }
+        public static bool Start(ICollection<int> game, bool quiet) { if (!Hold()) return false; Precedence.Start(); if (quiet) Hush.Start(game); Air.Begin(); return true; }
         public static void Refresh(ICollection<int> game) { if (!Mine) return; Precedence.Refresh(); Hush.Refresh(game); }
-        public static void Stop() { try { Precedence.Stop(); } finally { try { Hush.Stop(); } finally { Leave(); } } }
-        public static void Recover() { if (Mine || !Take()) return; try { Precedence.Recover(); Hush.Recover(); } finally { Leave(); } } // se il guardiano sta seguendo una partita non si tocca niente
+        public static void Stop() { Air.End(); try { Precedence.Stop(); } finally { try { Hush.Stop(); } finally { Leave(); } } }
+        public static void Recover() { Later.Wake(); if (Mine || !Take()) return; try { Precedence.Recover(); Hush.Recover(); } finally { Leave(); } } // se il guardiano sta seguendo una partita non si tocca niente
     }
 
     // Il guardiano: ogni dieci secondi guarda quale finestra e davanti. Se e un gioco che conosce prepara il PC, e alla fine rimette tutto com'era.
     public class AutoPlay
     {
+        internal static Func<bool> Measuring = () => FpsMeter.Busy; // vale su tutto il PC: nelle prove si finge
         public Func<List<Game>> Games = Game.All; public Game Now { get; private set; }
-        List<Game> known; DateTime knownAt; int missed, lastFront; bool swept; Session session; Round round; public string News; // com'e andata, da dire alla persona
+        List<Game> known; DateTime knownAt; int missed, lastFront; bool swept; Session session; Round round; DateTime began; public string News; // com'e andata, da dire alla persona
         // Torna una frase quando qualcosa cambia, altrimenti null.
         public string Step()
         {
             if (Now != null)
             {
                 var pids = Now.Pids(); if (pids.Count > 0) missed = 0; else missed++;
-                if (missed >= 3 || !Turbo.Auto) { string t = Now.Title, how = null; var s = session; session = null; var ride = round; round = null; if (s != null) try { how = s.End(); } catch (Exception e) { Store.Log("Misura non salvata: " + e.Message); } if (Now.Id == "fivem") try { Drs.Follow(Drs.For(Now)); } catch (Exception) { } int back = 0; try { back = Stop(); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); } if (back > 0) Store.Log("Riaperti alla fine della partita: " + back); string fell = null; if (ride != null) try { var card = ride.End(); if (card != null) fell = card.Short; } catch (Exception e) { Store.Log("Pagella non riuscita: " + e.Message); } if (how != null || fell != null) News = fell == null ? t + ": " + how : fell + (how == null ? "" : " " + how); return "Partita finita: " + t + ". Tutto è tornato normale."; } Turbo.Refresh(pids); Force.Watch(Now, pids); if (session != null) session.Look(pids); if (round != null) round.Look(); return null;
+                if (missed >= 3 || !Turbo.Auto) { string t = Now.Title, which = Now.Id, how = null, put = null; bool over = missed >= 3; var s = session; session = null; var ride = round; round = null; if (s != null) try { how = s.End(); if (how != null) Gate.Keep(Now.Id); } catch (Exception e) { Store.Log("Misura non salvata: " + e.Message); } if (Now.Id == "fivem") try { Drs.Follow(Drs.For(Now)); } catch (Exception) { } int back = 0; try { back = Stop(); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); } if (back > 0) Store.Log("Riaperti alla fine della partita: " + back); string fell = null; if (ride != null) try { var card = ride.End(); if (card != null) fell = card.Short; } catch (Exception e) { Store.Log("Pagella non riuscita: " + e.Message); } if (how != null || fell != null) News = fell == null ? t + ": " + how : fell + (how == null ? "" : " " + how); if (over) try { put = Later.Ended(which, began); } catch (Exception e) { Store.Log("Impostazioni dopo la partita: " + e.Message); } if (put != null) News = News == null ? put : News + " " + put; return "Partita finita: " + t + ". Tutto è tornato normale."; } Turbo.Refresh(pids); Force.Watch(Now, pids); if (session != null) session.Look(pids); if (round != null) round.Look(); return null;
             }
-            if (!Turbo.Auto || Turbo.Elsewhere || Round.Busy || FpsMeter.Busy) return null; int front = Hush.Front(); if (front <= 4 || front == lastFront) return null; // la stessa finestra di prima non e un gioco nuovo
+            Later.Wake(); if (!Turbo.Auto || Turbo.Elsewhere || Round.Busy || Measuring()) return null; int front = Hush.Front(); if (front <= 4 || front == lastFront) return null; // la stessa finestra di prima non e un gioco nuovo
             if (known == null || DateTime.Now - knownAt > TimeSpan.FromMinutes(20)) { known = Games(); knownAt = DateTime.Now; }
             var path = Game.PathOf(front); var g = path == null ? null : known.FirstOrDefault(x => x.Owns(front, path)); lastFront = front; if (g == null) return null;
-            var all = g.Pids(); all.Add(front); if (!Turbo.Start(all, Store.Pref("silenzio-giochi", "si") == "si")) return null; Now = g; missed = 0; Game.Played(g.Id); session = Session.Begin(g, all); round = Round.Begin(g); string shut = ""; if (Sweep.On) { Sweep.Fresh(); var gone = Sweep.Close(Sweep.Quiet(Sweep.For(g).Where(a => a.Shop == null).ToList(), false), Sweep.Again); swept = gone.Count > 0; if (swept) shut = "Ho chiuso " + string.Join(", ", gone.ToArray()) + ". "; } return shut + (session != null ? "Misuro la partita. " : "") + "Ho preparato il PC per " + g.Title + ": " + (Hush.Count == 1 ? "un programma" : Hush.Count + " programmi") + " in silenzio." + (Juice.State == 1 ? " Sei a batteria: attacca il caricatore, o gli FPS scendono." : "");
+            var all = g.Pids(); all.Add(front); if (!Turbo.Start(all, Store.Pref("silenzio-giochi", "si") == "si" && !Proof.Hurts(g.Id))) return null; Now = g; missed = 0; began = DateTime.UtcNow; Game.Played(g.Id); session = Session.Begin(g, all); round = Round.Begin(g); string shut = ""; swept = Fewer.Begin(); if (Sweep.On) { var why = new Dictionary<string, string>(); var gone = Fewer.Close(Fewer.Safe(Fewer.For(g).Where(a => a.Shop == null).ToList(), false, why), Sweep.Again); swept |= gone.Count > 0 || Fewer.Due; if (why.Count > 0) Store.Log(Fewer.Staying(why)); if (gone.Count > 0) shut = "Ho chiuso " + string.Join(", ", gone.ToArray()) + ". "; } return shut + (session != null ? "Misuro la partita. " : "") + "Ho preparato il PC per " + g.Title + ": " + (Hush.Count == 1 ? "un programma" : Hush.Count + " programmi") + " in silenzio." + (Juice.State == 1 ? " Sei a batteria: attacca il caricatore, o gli FPS scendono." : "");
         }
         // Torna quanti programmi ha riaperto.
-        public int Stop() { var s = session; session = null; if (s != null) try { s.End(); } catch (Exception e) { Store.Log("Misura non salvata: " + e.Message); } if (round != null) { round.Dispose(); round = null; } Now = null; lastFront = 0; missed = 0; if (Turbo.Mine) Turbo.Stop(); if (!swept) return 0; swept = false; return Sweep.Reopen(); }
+        public int Stop() { var s = session; session = null; if (s != null) try { if (s.End() != null && Now != null) Gate.Keep(Now.Id); } catch (Exception e) { Store.Log("Misura non salvata: " + e.Message); } if (round != null) { round.Dispose(); round = null; } Now = null; lastFront = 0; missed = 0; if (Turbo.Mine) Turbo.Stop(); if (!swept && !Fewer.Waiting) return 0; swept = false; return Fewer.Back(false); }
     }
 
     // Cosa frena il gioco: la scheda video, il processore o un limite di FPS.
     public class Brake
     {
-        readonly List<int> card = new List<int>(), heat = new List<int>(), full = new List<int>(), hot = new List<int>(), tight = new List<int>(), low = new List<int>();
-        public void Look() { int j = Juice.State; lock (card) low.Add(j); var g = Gpu.Now(); if (g == null) return; lock (card) { card.Add(g.Percent); if (g.Temp > 0) heat.Add(g.Temp); } int m, h; Gpu.Strain(out m, out h); lock (card) { if (m >= 0) full.Add(m); if (h >= 0) hot.Add(h); if (Gpu.Tight >= 0) tight.Add(Gpu.Tight); } }
-        public int Tight { get { lock (card) return tight.Count < 5 ? 0 : (int)Math.Round(tight.Average() * 100); } } // per quanto tempo, su cento, era ferma al limite di corrente
-        // Due guai che si riconoscono da soli: memoria video piena e scheda che rallenta per il caldo. Contano solo se durano.
+        internal static Brake Latest; public Brake() { Latest = this; Gpu.Anew(); } // la partita che si sta guardando: una alla volta
+        readonly List<int> card = new List<int>(), heat = new List<int>(), full = new List<int>(), hot = new List<int>(), tight = new List<int>(), held = new List<int>(), low = new List<int>(), pace = new List<int>(); int moved = -1, looks; bool aside; int[] rates;
+        internal static Func<int> Tuned = Gpu.Tuned; // le prove ne mettono uno finto
+        public void Look()
+        {
+            int j = Juice.State; lock (card) low.Add(j); var s = Sight.Read(); if (s == null) return;
+            lock (card) { card.Add(s.Percent); if (s.Temp > 0) heat.Add(s.Temp); if (s.Full >= 0) full.Add(s.Full); if (s.Hot >= 0) hot.Add(s.Hot); if (s.Tight >= 0) tight.Add(s.Tight); if (s.Held >= 0) held.Add(s.Held); aside |= s.Aside; }
+            if (looks++ % 20 == 0 && !s.Aside) { int m = Tuned(); lock (card) moved = Math.Max(moved, m); } // ogni tanto: qualcuno la sta regolando?
+        }
+        static int Part(List<int> l) { return l.Count < 5 ? -1 : (int)Math.Round(l.Average() * 100); } // per quanto tempo, su cento; -1 = visto troppo poco
+        public int Tight { get { lock (card) return Math.Max(0, Part(tight)); } } // ferma al suo limite di corrente
+        // Basta averlo visto una volta: un freno che arriva da fuori non e mai normale.
+        public Gate Seen { get { lock (card) return new Gate { Power = Part(tight), Held = held.Count == 0 ? -1 : Math.Max(held.Max(), Part(held)), Hot = Part(hot), Moved = moved, Heat = heat.Count == 0 ? 0 : heat.Max(), Aside = aside }; } }
+        // ---- adesso, non su tutta la partita: l'ultimo minuto
+        public void Beat(int fps) { if (fps <= 0) return; if (rates == null) try { rates = Displays.All().Select(x => x.Hz).ToArray(); } catch (Exception) { rates = new int[0]; } lock (card) pace.Add(fps); }
+        static int Recent(List<int> l) { var t = l.Skip(Math.Max(0, l.Count - 10)).OrderBy(x => x).ToList(); return t[t.Count / 2]; }
+        // Titolo e spiegazione per la pagina aperta durante la partita.
+        public string[] Live()
+        {
+            string bad = Bad(10); if (bad.Length > 0) return new[] { bad == "corrente" ? Juice.Title(1) : bad == "risparmio" ? Juice.Title(2) : TroubleTitle(bad), TroubleAdvice(bad) }; int use, fps; bool still;
+            lock (card)
+            {
+                if (card.Count < 5 || pace.Count < 5) return low.Count < 15 ? new[] { "Cosa frena il gioco", "Lo guardo mentre giochi: ci vuole circa un minuto." } : new[] { Title(""), card.Count < 5 ? "La scheda video non mi dice quanto lavora." : "Non riesco a leggere gli FPS di questo gioco." };
+                use = Recent(card); fps = Recent(pace); still = pace.Skip(Math.Max(0, pace.Count - 10)).Count(x => Math.Abs(x - fps) <= Math.Max(1, fps * 0.015)) >= Math.Min(10, pace.Count) * 0.7;
+            }
+            string s = Judge(use, fps, rates ?? new int[0]); if (s == "limite" && !still) s = use < 85 ? "processore" : "misto"; // un limite tiene gli FPS fermi: se ballano, il numero tondo e un caso
+            return new[] { Title(s), s == "limite" ? "Il gioco resta fermo a " + fps + " FPS, e la scheda video lavora solo al " + use + "%." : s == "processore" ? "La scheda video aspetta: nell'ultimo minuto lavorava al " + use + "%." : "Nell'ultimo minuto la scheda video lavorava al " + use + "%." };
+        }
+        // I guai che si riconoscono da soli: scheda che rallenta per il caldo o perche glielo chiede l'alimentatore, memoria video piena. Contano solo se durano.
         internal const int Warm = 80; // sotto questi gradi una scheda che frena non lo fa per il caldo: sui portatili puo essere solo la corrente divisa con il processore
-        public string Trouble { get { lock (card) { if (low.Count >= 5 && low.Count(x => x == 1) > low.Count / 2) return "corrente"; if (low.Count >= 5 && low.Count(x => x == 2) > low.Count / 2) return "risparmio"; if (hot.Count >= 5 && hot.Average() > 0.3 && (heat.Count == 0 || heat.Max() >= Warm)) return "caldo"; return full.Count >= 5 && full.OrderBy(x => x).ElementAt(full.Count / 2) >= 95 ? "memoria" : ""; } } }
-        public static string TroubleTitle(string t) { return t == "corrente" ? "Hai giocato a batteria" : t == "risparmio" ? "Il risparmio energia era acceso" : t == "caldo" ? "La scheda video rallenta per il caldo" : t == "freno-processore" ? "Il processore era tenuto a freno" : t == "ram" ? "La memoria del PC era quasi finita" : "La memoria della scheda video è piena"; }
-        public static string TroubleAdvice(string t) { return t == "corrente" ? Juice.Why(1) : t == "risparmio" ? Juice.Why(2) : t == "freno-processore" ? "Windows gli ha tolto velocità mentre giocavi. Di solito è il caldo; sui portatili anche la batteria o un caricatore debole. Pulisci ventole e prese d'aria, e gioca con la corrente attaccata." : t == "ram" ? "Quando finisce, Windows usa il disco e il gioco scatta. Chiudi il browser e i programmi che ne occupano di più prima di giocare." : t == "caldo" ? "Si frena da sola per proteggersi. Togli la polvere da ventole e prese d'aria e lascia spazio attorno al PC: è il modo più sicuro di recuperare FPS." : "Quando è piena il gioco va a scatti. Nel gioco abbassa le texture di un livello: spesso è l'unica cosa che serve."; }
+        public string Trouble { get { return Bad(int.MaxValue); } }
+        // last = quanti sguardi contare, partendo dall'ultimo: tutta la partita, oppure solo adesso.
+        string Bad(int last)
+        {
+            Func<List<int>, List<int>> end = l => l.Skip(Math.Max(0, l.Count - last)).ToList();
+            lock (card)
+            {
+                var power = end(low); if (power.Count >= 5 && power.Count(x => x == 1) > power.Count / 2) return "corrente"; if (power.Count >= 5 && power.Count(x => x == 2) > power.Count / 2) return "risparmio";
+                var burn = end(hot); var deg = end(heat); if (burn.Count >= 5 && burn.Average() > 0.3 && (deg.Count == 0 || deg.Max() >= Warm)) return "caldo"; var stop = end(held); if (stop.Count >= 5 && stop.Average() > 0.3) return "alimentatore";
+                var room = end(full); return room.Count >= 5 && room.OrderBy(x => x).ElementAt(room.Count / 2) >= 95 ? "memoria" : "";
+            }
+        }
+        public static string TroubleTitle(string t) { return t == "corrente" ? "Hai giocato a batteria" : t == "risparmio" ? "Il risparmio energia era acceso" : t == "caldo" ? "La scheda video rallenta per il caldo" : t == "alimentatore" ? "Qualcosa fa rallentare la scheda video" : t == "freno-processore" ? "Il processore era tenuto a freno" : t == "ram" ? "La memoria del PC era quasi finita" : "La memoria della scheda video è piena"; }
+        public static string TroubleAdvice(string t) { return t == "corrente" ? Juice.Why(1) : t == "alimentatore" ? "L'ordine non viene dalla scheda: di solito viene dall'alimentatore, o dal cavo che le porta corrente. Su un fisso, a PC spento e staccato dalla presa, controlla che i suoi cavi siano infilati fino in fondo. Su un portatile usa il suo caricatore originale. Se continua, fallo guardare a un tecnico." : t == "risparmio" ? Juice.Why(2) : t == "freno-processore" ? "Windows gli ha tolto velocità mentre giocavi. Di solito è il caldo; sui portatili anche la batteria o un caricatore debole. Pulisci ventole e prese d'aria, e gioca con la corrente attaccata." : t == "ram" ? "Quando finisce, Windows usa il disco e il gioco scatta. Chiudi il browser e i programmi che ne occupano di più prima di giocare." : t == "caldo" ? "Si frena da sola per proteggersi. Togli la polvere da ventole e prese d'aria e lascia spazio attorno al PC: è il modo più sicuro di recuperare FPS." : "Quando è piena il gioco va a scatti. Nel gioco abbassa le texture di un livello: spesso è l'unica cosa che serve."; }
         public int Card { get { lock (card) return card.Count == 0 ? -1 : card.OrderBy(x => x).ElementAt(card.Count / 2); } }
         public int Heat { get { lock (card) return heat.Count == 0 ? 0 : heat.Max(); } }
         public static readonly int[] Caps = { 30, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 250, 280, 300, 360 };
@@ -203,7 +243,7 @@ namespace OkCapoApp
             switch (s)
             {
                 case "scheda": return "Sta lavorando al massimo. Nel gioco accendi DLSS o FSR su Qualità, poi abbassa ombre, riflessi ed effetti. Chiudere programmi qui serve poco.";
-                case "processore": return "La scheda video aspetta. Aiutano: chiudere i programmi pesanti, la memoria alla sua velocità e, nel gioco, meno distanza visiva, folla e traffico. Abbassare la risoluzione non serve.";
+                case "processore": return "La scheda video aspetta. Aiutano: chiudere i programmi pesanti, la memoria alla sua velocità e, nel gioco, meno distanza visiva, folla e traffico.";
                 case "limite": return "Il PC può dare di più ma il gioco è fermato: guarda V-Sync e limite di FPS nel gioco. Se il numero è quello del tuo schermo va già bene così.";
                 case "misto": return "Il PC è ben usato. Per salire ancora abbassa ombre ed effetti e chiudi quello che non ti serve.";
             }
@@ -228,16 +268,32 @@ namespace OkCapoApp
             return l;
         }
         // Il guadagno conta solo se supera l'oscillazione normale tra una partita e l'altra. Tre partite per parte sono il minimo.
-        public class Verdict { public int With, Without; public double Gain, Margin; public bool Known, Real; }
+        // Low... = lo stesso conto sui momenti peggiori. From e To: la prima e l'ultima partita contate. Mixed = nel mezzo OkCapo ha cambiato anche altro.
+        public class Verdict { public int With, Without; public double Gain, Margin, LowGain, LowMargin, Before, After, LowBefore, LowAfter; public bool Known, Real, LowKnown, LowReal, Mixed; public DateTime From, To; }
+        // before = senza preparare, after = con il PC preparato. Torna falso se i numeri non bastano.
+        static bool Weigh(List<double> a, List<double> b, out double ma, out double mb, out double gain, out double margin)
+        {
+            ma = mb = gain = margin = 0; if (a.Count < 3 || b.Count < 3 || a.Concat(b).Any(x => x <= 0 || double.IsNaN(x) || double.IsInfinity(x))) return false; ma = a.Average(); mb = b.Average(); Func<List<double>, double, double> var2 = (l, m) => l.Sum(x => (x - m) * (x - m)) / (l.Count - 1);
+            int free = a.Count + b.Count - 2; double[] t = { 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145 }; double k = t[Math.Min(t.Length - 1, free - 4)], pooled = ((a.Count - 1) * var2(a, ma) + (b.Count - 1) * var2(b, mb)) / free;
+            gain = (mb - ma) / ma * 100; margin = Math.Max(2, k * Math.Sqrt(pooled * (1.0 / a.Count + 1.0 / b.Count)) / ma * 100); return true;
+        }
         // Prima della 4.4 il guardiano preparava il PC anche con "Gioca senza preparare": quelle partite non sono un confronto onesto e non si contano.
         static DateTime Fair { get { DateTime d; return DateTime.TryParseExact(Store.Pref("senza-dal", ""), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : DateTime.MinValue; } }
+        // Partite con dentro una prova da sola: per un pezzo il freno era spento, quindi non dicono quanto aiuta preparare il PC.
+        public static void Mix(DateTime when) { try { var l = Store.Pref("partite-miste", "").Split('|').Where(x => x.Length > 0).ToList(); l.Add(when.Ticks.ToString(CultureInfo.InvariantCulture)); Store.SetPref("partite-miste", string.Join("|", l.Skip(Math.Max(0, l.Count - 40)).ToArray())); } catch (Exception e) { Store.Log("Partita mista: " + e.Message); } }
+        static HashSet<string> Mixed { get { return new HashSet<string>(Store.Pref("partite-miste", "").Split('|')); } }
         public static void Honest() { try { if (Store.Pref("senza-dal", "") == "") Store.SetPref("senza-dal", All().Any(m => !m.Boost) ? DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) : "0"); } catch (Exception e) { Store.Log("Confronto: " + e.Message); } }
+        // Una partita senza una media vera non si conta, nemmeno nel numero che si dice alla persona.
+        static bool Whole(FpsResult x) { return x.Average > 0 && !double.IsInfinity(x.Average); }
+        // Le modifiche che non spostano gli FPS: se cambiano nel mezzo, il confronto vale lo stesso.
+        static readonly HashSet<string> Harmless = new HashSet<string> { "suggerimenti", "trasparenza", "animazioni", "tasti", "mouse" };
+        static bool Changed(DateTime from, DateTime to) { try { return Store.All().Any(k => k.When > from && k.When < to && !Harmless.Contains(k.Id)); } catch (Exception e) { Store.Log("Confronto: " + e.Message); return false; } }
         public static Verdict Compare(IEnumerable<FpsResult> all)
         {
-            var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since).Select(x => x.Average).ToList(); var b = all.Where(x => x.Boost).Select(x => x.Average).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
-            var v = new Verdict { With = b.Count, Without = a.Count }; if (a.Count < 3 || b.Count < 3) return v; double ma = a.Average(), mb = b.Average(); Func<List<double>, double, double> var2 = (l, m) => l.Sum(x => (x - m) * (x - m)) / (l.Count - 1);
-            int free = a.Count + b.Count - 2; double[] t = { 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145 }; double k = t[Math.Min(t.Length - 1, free - 4)], pooled = ((a.Count - 1) * var2(a, ma) + (b.Count - 1) * var2(b, mb)) / free;
-            v.Known = true; v.Gain = (mb - ma) / ma * 100; v.Margin = Math.Max(2, k * Math.Sqrt(pooled * (1.0 / a.Count + 1.0 / b.Count)) / ma * 100); v.Real = Math.Abs(v.Gain) > v.Margin; return v;
+            var mixed = Mixed; all = all.Where(x => !mixed.Contains(x.When.Ticks.ToString(CultureInfo.InvariantCulture))).ToList(); var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since && Whole(x)).ToList(); var b = all.Where(x => x.Boost && Whole(x)).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
+            var v = new Verdict { With = b.Count, Without = a.Count }; v.Known = Weigh(a.Select(x => x.Average).ToList(), b.Select(x => x.Average).ToList(), out v.Before, out v.After, out v.Gain, out v.Margin); if (!v.Known) return v;
+            v.Real = Math.Abs(v.Gain) > v.Margin; v.From = a.Concat(b).Min(x => x.When); v.To = a.Concat(b).Max(x => x.When); v.Mixed = Changed(v.From, v.To);
+            v.LowKnown = Weigh(a.Select(x => x.Low).ToList(), b.Select(x => x.Low).ToList(), out v.LowBefore, out v.LowAfter, out v.LowGain, out v.LowMargin); v.LowReal = v.LowKnown && Math.Abs(v.LowGain) > v.LowMargin; return v;
         }
     }
 }

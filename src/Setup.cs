@@ -118,14 +118,20 @@ namespace OkCapoApp
     {
         public static string Text(ScanResult r)
         {
-            var s = new StringBuilder(); var it = CultureInfo.GetCultureInfo("it-IT"); s.AppendLine("RAPPORTO DI OKCAPO").AppendLine(r.When.ToString("d MMMM yyyy, HH:mm", it)).AppendLine();
+            var s = new StringBuilder(); var it = CultureInfo.GetCultureInfo("it-IT"); s.AppendLine("RAPPORTO DI OKCAPO").AppendLine(r.When.ToString("d MMMM yyyy, HH:mm", it)).AppendLine("Fatto con OkCapo " + Latest.Mine.ToString(2)).AppendLine();
             s.AppendLine("Voto: " + r.Score + " su 100. " + r.Word + ".").AppendLine("È il punteggio di OkCapo, non di Microsoft.").AppendLine(); var pc = r.Pc;
-            s.AppendLine("IL PC").AppendLine("Windows: " + (pc.Win11 ? "11" : "10") + ", build " + pc.Build + "." + pc.Ubr).AppendLine("Processore: " + pc.Cpu).AppendLine("Memoria: " + pc.RamGb + " GB");
+            s.AppendLine("IL PC").AppendLine("Windows: " + (pc.Win11 ? "11" : "10") + ", build " + pc.Build + "." + pc.Ubr).AppendLine("Processore: " + pc.Cpu).AppendLine("Memoria: " + pc.RamGb + " GB"); Safe(() => { var all = System.Diagnostics.Process.GetProcesses(); foreach (var p in all) p.Dispose(); s.AppendLine("Processi aperti adesso: " + all.Length); });
             Safe(() => { foreach (var c in pc.Cards) s.AppendLine("Scheda video: " + c.Name + (string.IsNullOrEmpty(c.Driver) ? "" : ", driver " + c.Driver)); }); Safe(() => { foreach (var d in pc.Disks.Where(d => !d.Usb)) s.AppendLine("Disco: " + d.Name + ", " + (d.Size / 1e9).ToString("0", it) + " GB"); }); Safe(() => { foreach (var x in pc.Screens) s.AppendLine("Schermo: " + x.Name + ", " + x.Width + "x" + x.Height + " a " + x.Hz + " Hz"); });
             var words = new Dictionary<Level, string> { { Level.Problem, "DA SISTEMARE" }, { Level.Advice, "CONSIGLI" }, { Level.Info, "DA SAPERE" }, { Level.Unknown, "NON VERIFICATO" }, { Level.Ok, "A POSTO" } };
             foreach (var w in words) { var l = r.Findings.Where(f => f.Level == w.Key).ToList(); if (l.Count == 0) continue; s.AppendLine().AppendLine(w.Value); foreach (var f in l) s.AppendLine("- [" + f.Area + "] " + f.Title + (string.IsNullOrEmpty(f.Detail) ? "" : ": " + f.Detail)); }
             Safe(() => { var k = Store.All().Select(x => x.Id).Distinct().ToList(); if (k.Count == 0) return; s.AppendLine().AppendLine("CAMBIATO DA OKCAPO"); foreach (var id in k) { Mod m = null; try { m = Catalog.Find(id); } catch (Exception) { } s.AppendLine("- " + (m == null ? "una modifica che non c'è più" : m.Title)); } });
-            string user = Environment.UserName, box = Environment.MachineName, t = s.ToString(); if (user.Length > 2) t = Replace(t, user, "(utente)"); if (box.Length > 3) t = Replace(t, box, "(questo PC)"); return t;
+            Safe(() => { var l = Learn.Rows(Game.Recent()); if (l.Count == 0) return; s.AppendLine().AppendLine("GIOCHI DA IMPARARE"); foreach (var x in l) s.AppendLine("- " + x); });
+            return Hide(s.ToString());
+        }
+        // L'ultima pulizia, uguale per tutto quello che puo uscire da qui: ne il nome di chi usa il PC ne quello del PC.
+        internal static string Hide(string t)
+        {
+            string user = Environment.UserName, box = Environment.MachineName; if (user.Length > 2) t = Replace(t, user, "(utente)"); if (box.Length > 3) t = Replace(t, box, "(questo PC)"); return t;
         }
         static void Safe(Action a) { try { a(); } catch (Exception) { } }
         static string Replace(string t, string what, string with) { return System.Text.RegularExpressions.Regex.Replace(t, @"(?<!\w)" + System.Text.RegularExpressions.Regex.Escape(what) + @"(?!\w)", with, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
@@ -160,7 +166,7 @@ namespace OkCapoApp
 #if PROVA
             var dir = Environment.GetEnvironmentVariable("OKCAPO_DATI"); if (!string.IsNullOrEmpty(dir)) Store.Dir = dir;
 #endif
-            switch (what) { case "--admin": return Elevated.AdminMain(a); case "--guardiano": return Guard.GuardMain(); case "--rimuovi": return Installer.RemoveMain(); }
+            switch (what) { case "--admin": return Elevated.AdminMain(a); case "--guardiano": return Guard.GuardMain(a.Length > 1 && a[1] == "dopo"); case "--rimuovi": return Installer.RemoveMain(); }
 #if PROVA
             if (what.StartsWith("--prova-", StringComparison.Ordinal)) return Prova.Run(a);
 #endif

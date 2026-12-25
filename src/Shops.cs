@@ -81,7 +81,8 @@ namespace OkCapoApp
                 string folder = Path.Combine(Path.GetDirectoryName(f), "common", dir); int state; bool told = int.TryParse(v("StateFlags"), out state);
                 if (!Directory.Exists(folder)) { Skip("Steam", name, "cartella mancante"); return null; } if (told && (state & 4) == 0 && Art.MainExe(folder) == null) { Skip("Steam", name, "non ancora installato"); return null; } // 4 = installato; durante un aggiornamento manca, ma il programma c'e
                 long at = 0, x; foreach (Match m in Regex.Matches(days, "\"" + id + "\"\\s*\\{[^{}]*?\"LastPlayed\"\\s+\"(\\d{9,10})\"")) if (long.TryParse(m.Groups[1].Value, out x)) at = Math.Max(at, x);
-                return new Game { Last = at == 0 ? "" : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(at).ToLocalTime().ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture), Id = "steam:" + id, Title = Clean(name), Source = "Steam", Folder = folder, Launch = "steam://rungameid/" + id };
+                long size; long.TryParse(v("SizeOnDisk"), out size);
+                return new Game { Size = size, Last = at == 0 ? "" : new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(at).ToLocalTime().ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture), Id = "steam:" + id, Title = Clean(name), Source = "Steam", Folder = folder, Launch = "steam://rungameid/" + id };
             });
         }
 
@@ -118,7 +119,7 @@ namespace OkCapoApp
                 var exes = d.SelectNodes("//*[local-name()='Executable']").Cast<XmlNode>().Where(n => { var dev = n.Attributes["IsDevOnly"]; return dev == null || dev.Value != "true"; }).Select(n => n.Attributes["Name"] == null ? "" : n.Attributes["Name"].Value).Where(n => n.Length > 0).ToList();
                 if (!exes.Any(n => File.Exists(Path.Combine(root, n)))) { Skip("Xbox", title, "non ancora installato"); return null; } if (!Listed(name)) { Skip("Xbox", title, "cartella rimasta da un altro Windows"); return null; }
                 string app = "Game"; try { var m = Regex.Match(File.ReadAllText(Path.Combine(root, "appxmanifest.xml")), "<Application\\s[^>]*?\\bId=\"([\\w\\.\\-]+)\""); if (m.Success) app = m.Groups[1].Value; } catch (Exception) { }
-                return new Game { Id = "xbox:" + name.ToLowerInvariant(), Title = title, Source = "Xbox", Folder = root, Pack = name, Launch = @"shell:AppsFolder\" + Family(name, by) + "!" + app };
+                return new Game { Id = "xbox:" + name.ToLowerInvariant(), Title = title, Source = "Xbox", Folder = root, Pack = name, Family = Family(name, by), Launch = @"shell:AppsFolder\" + Family(name, by) + "!" + app };
             });
         }
 

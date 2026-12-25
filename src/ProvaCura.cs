@@ -15,6 +15,7 @@ namespace OkCapoApp
         // La 4.5: freni, consigli corretti, rimedi dopo la partita, diario del PC, piano completo.
         async Task Cures(Photos f)
         {
+            ProvaRapporto.Run((s, ok) => f.Check(s, ok), s => f.Note(s));
             // ---- schermo: gli Hz si dicono giusti, e la risoluzione non e mai un errore
             f.Check("schermo: 59, 143 e 239 si dicono 60, 144 e 240", Displays.Nice(59) == 60 && Displays.Nice(143) == 144 && Displays.Nice(239) == 240 && Displays.Nice(144) == 144 && Displays.Nice(72) == 72);
             f.Check("FiveM a schermo intero: si dice solo se lo schermo puo dare di piu, e senza toccare la risoluzione", Scanner.RateSay(60, 144) != null && Scanner.RateSay(60, 144)[1].Contains("La risoluzione lasciala") && Scanner.RateSay(144, 144) == null && Scanner.RateSay(143, 144) == null && Scanner.RateSay(0, 144) == null);
@@ -91,7 +92,7 @@ namespace OkCapoApp
                 }
                 finally { Eaters.Read = read; } f.Check("linea: il gioco si riconosce anche dal titolo", Eaters.Named("ROBLOXCORPORATION.ROBLOX_55nm5eh3cm0pr", "Roblox") && Eaters.Named("RocketLeague.exe", "Rocket League") && !Eaters.Named("steam.exe", "Roblox") && !Eaters.Named("chrome.exe", "") && !Eaters.Named("chrome.exe", null));
                 var clock = System.Diagnostics.Stopwatch.StartNew(); var real = await Task.Run(() => { try { return Eaters.Read(DateTime.Now.AddHours(-1), DateTime.Now); } catch (Exception e) { f.Note("linea vera: " + e.GetType().Name + " " + e.Message); return null; } }); f.Check("linea vera: " + (real == null ? "errore" : real.Count + " programmi") + " in " + clock.ElapsedMilliseconds + " ms", real != null && clock.ElapsedMilliseconds < 8000);
-                var full = new Func<double, double, bool, bool, string>((c, b, no, fast) => FullLine.Say(new FullLine.Result { Calm = c, Busy = b, Refused = no, TooFast = fast, Mbit = 900 })[0]); f.Check("linea piena: le quattro risposte", full(12, 200, false, false).StartsWith("Quando qualcuno") && full(12, 20, false, false).StartsWith("Anche con") && full(12, -1, false, true).Contains("troppo veloce") && full(-1, -1, true, false).StartsWith("Non sono riuscito"));
+                var full = new Func<double, double, bool, bool, string>((c, b, no, fast) => FullLine.Say(new FullLine.Result { Calm = c, Busy = b, Refused = no, TooFast = fast, Mbit = 900 })[0]); await LineTour(f); f.Check("linea piena: le quattro risposte", full(12, 200, false, false).StartsWith("Quando qualcuno") && full(12, 20, false, false).StartsWith("Anche con") && full(12, -1, false, true).Contains("troppo veloce") && full(-1, -1, true, false).StartsWith("Non sono riuscito"));
             }
             // ---- la pagella tiene la riga nuova, e legge quelle vecchie
             {

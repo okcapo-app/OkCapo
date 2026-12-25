@@ -16,14 +16,15 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("OkCapo")]
 [assembly: System.Reflection.AssemblyProduct("OkCapo")]
 [assembly: System.Reflection.AssemblyDescription("Controlla il PC e lo migliora, un passo alla volta.")]
-[assembly: System.Reflection.AssemblyVersion("4.7.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.8.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace OkCapoApp
 {
     // Un errore da mostrare cosi com'e: frase intera, scritta per chi usa l'app.
     public class Friendly : Exception { public Friendly(string message) : base(message) { } }
+    public class Denied : Friendly { public Denied(string message) : base(message) { } } // la persona ha detto di no alla conferma di Windows
     public class Slow : Friendly { public Slow() : base("Windows non ha risposto in tempo. Se la modifica arriva lo stesso, la trovi in Cronologia e da lì la puoi annullare.") { } }
 
     public static class Values
@@ -124,9 +125,18 @@ namespace OkCapoApp
         public static void WriteSafely(string path, byte[] data, bool copy)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string tmp = path + ".nuovo";
-            using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) { f.Write(data, 0, data.Length); f.Flush(true); }
-            for (int i = 0; ; i++) try { if (File.Exists(path)) File.Replace(tmp, path, copy ? path + ".copia" : null); else File.Move(tmp, path); return; } catch (IOException) { if (i >= 20) throw; Thread.Sleep(50); }
+            string tmp = path + ".nuovo"; bool whole = false;
+            try
+            {
+                using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) { f.Write(data, 0, data.Length); f.Flush(true); }
+                whole = true; for (int i = 0; ; i++) try { if (File.Exists(path)) File.Replace(tmp, path, copy ? path + ".copia" : null); else File.Move(tmp, path); return; } catch (IOException) { if (i >= 20) throw; Thread.Sleep(50); }
+            }
+            catch (Exception)
+            {
+                // Disco pieno o file occupato: vicino al file vero non si lascia l'avanzo, che pero resta se il file vero non c'e piu.
+                if (!whole || File.Exists(path)) try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
         }
 
         public static List<Kept> All() { return Locked(() => Load()); }
@@ -166,12 +176,12 @@ namespace OkCapoApp
             return Locked(() => File.ReadAllLines(f, Encoding.UTF8)).Reverse().Select(x => x.Split(new[] { '\t' }, 2)).Where(p => p.Length == 2).Take(max).ToList();
         }
 
-        // Preferenze semplici: una riga "nome=valore".
+        // Preferenze semplici: una riga "nome=valore". Un = dentro il nome (la cartella di un gioco) si scrive %3D, se no la riga si taglia nel posto sbagliato.
         static string PrefPath { get { return Path.Combine(Dir, "preferenze.txt"); } }
         static Dictionary<string, string> Prefs()
         {
             var d = new Dictionary<string, string>();
-            if (File.Exists(PrefPath)) foreach (var x in File.ReadAllLines(PrefPath, Encoding.UTF8)) { int i = x.IndexOf('='); if (i > 0) d[x.Substring(0, i)] = Uri.UnescapeDataString(x.Substring(i + 1)); }
+            if (File.Exists(PrefPath)) foreach (var x in File.ReadAllLines(PrefPath, Encoding.UTF8)) { int i = x.IndexOf('='); if (i > 0) d[x.Substring(0, i).Replace("%3D", "=")] = Uri.UnescapeDataString(x.Substring(i + 1)); }
             return d;
         }
         public static string Pref(string name, string fallback) { return Locked(() => { string v; return Prefs().TryGetValue(name, out v) ? v : fallback; }); }
@@ -180,7 +190,7 @@ namespace OkCapoApp
             Locked(() =>
             {
                 var d = Prefs(); if (value == null) d.Remove(name); else d[name] = value;
-                WriteSafely(PrefPath, string.Concat(d.Select(x => x.Key + "=" + Uri.EscapeDataString(x.Value) + "\r\n").ToArray())); return 0;
+                WriteSafely(PrefPath, string.Concat(d.Select(x => x.Key.Replace("=", "%3D") + "=" + Uri.EscapeDataString(x.Value) + "\r\n").ToArray())); return 0;
             });
         }
     }
@@ -403,14 +413,18 @@ namespace OkCapoApp
         public void Set(bool on)
         {
             Alone(() => { Commit(new List<Change> { PlanSet(on) }); return 0; });
-            Store.Log((on ? "Fatto: " : "Annullato: ") + Title);
+            Mind(Id, on ? null : Taken); Store.Log((on ? "Fatto: " : "Annullato: ") + Title);
         }
+        // Quello che la persona ha tolto non torna da solo: il controllo lo propone ancora, ma senza la spunta.
+        internal const string Taken = "tolta", Refused = "rifiutata";
+        internal static void Mind(string id, string why) { string k = "lascia|" + id; if (Store.Pref(k, "") != (why ?? "")) Store.SetPref(k, why); }
+        internal static string Minded(string id) { return Store.Pref("lascia|" + id, ""); }
         // Torna quanti valori sono rimasti com'erano perche cambiati da altri nel frattempo.
         public int Restore() { return Restore(false); }
         // anyway = la persona ha detto di rimettere il valore di prima anche se nel frattempo era cambiato.
         public int Restore(bool anyway)
         {
-            return Alone(() => { var c = PlanRestore(anyway); Commit(new List<Change> { c }); if (c.LeftAlone == 0) Store.Forget(Id); Store.Log((c.LeftAlone == 0 ? "Rimesso com'era: " : "Rimesso in parte: ") + Title); return c.LeftAlone; });
+            return Alone(() => { var c = PlanRestore(anyway); Commit(new List<Change> { c }); if (c.LeftAlone == 0) Store.Forget(Id); Mind(Id, Taken); Store.Log((c.LeftAlone == 0 ? "Rimesso com'era: " : "Rimesso in parte: ") + Title); return c.LeftAlone; });
         }
 
         public class Report { public List<string> Done = new List<string>(), Failed = new List<string>(); public int LeftAlone; }
@@ -432,15 +446,15 @@ namespace OkCapoApp
             try
             {
                 Commit(plans);
-                foreach (var c in plans) { if (restore && c.LeftAlone == 0) Store.Forget(c.T.Id); r.LeftAlone += c.LeftAlone; Store.Log((restore ? "Rimesso com'era: " : "Fatto: ") + c.T.Title); r.Done.Add(c.T.Title); }
+                foreach (var c in plans) { if (restore && c.LeftAlone == 0) Store.Forget(c.T.Id); Mind(c.T.Id, restore ? Taken : null); r.LeftAlone += c.LeftAlone; Store.Log((restore ? "Rimesso com'era: " : "Fatto: ") + c.T.Title); r.Done.Add(c.T.Title); }
             }
             catch (Exception e)
             {
                 foreach (var c in plans)
                 {
                     bool ok; try { ok = c.Writes.Count > 0 && c.Took(); } catch (Exception) { ok = false; }
-                    if (!ok) { r.Failed.Add(c.T.Title + ": " + e.Message); continue; }
-                    if (restore && c.LeftAlone == 0) Store.Forget(c.T.Id); r.Done.Add(c.T.Title);
+                    if (!ok) { if (e is Denied && !restore) Mind(c.T.Id, Refused); r.Failed.Add(c.T.Title + ": " + e.Message); continue; }
+                    if (restore && c.LeftAlone == 0) Store.Forget(c.T.Id); Mind(c.T.Id, restore ? Taken : null); r.Done.Add(c.T.Title);
                 }
             }
             return r;
@@ -472,7 +486,7 @@ namespace OkCapoApp
             }
             catch (Win32Exception e)
             {
-                if (e.NativeErrorCode == Cancelled) throw new Friendly("Hai annullato la conferma di Windows: questa modifica non è stata fatta.");
+                if (e.NativeErrorCode == Cancelled) throw new Denied("Hai annullato la conferma di Windows: questa modifica non è stata fatta.");
                 throw new Friendly("Windows non mi ha dato il permesso: " + e.Message);
             }
             if (code == 5) throw new Friendly("Windows ha rifiutato la modifica anche con il permesso. Forse il PC è gestito da una scuola o da un'azienda.");
@@ -574,6 +588,16 @@ namespace OkCapoApp
             Func<string, int> read = n => { int x; return int.TryParse(Convert.ToString(Reg.Get("HKCU", @"Control Panel\Mouse", n)), out x) ? x : 0; };
             SystemParametersInfo(4, 0, new[] { read("MouseThreshold1"), read("MouseThreshold2"), read("MouseSpeed") }, 2);
         }
+        // Quanto aspetta un tasto premuto prima di ripetersi, e quanto in fretta. Legge il registro e lo fa valere subito.
+        public static void ApplyKeyboard()
+        {
+#if PROVA
+            if (Environment.GetEnvironmentVariable("OKCAPO_REGISTRO") == "finto") return; // le prove non toccano la tastiera vera
+#endif
+            Func<string, int, uint> read = (n, normal) => { int x; return (uint)(int.TryParse(Convert.ToString(Reg.Get("HKCU", @"Control Panel\Keyboard", n)), out x) && x >= 0 && x <= 31 ? x : normal); };
+            SpiPlain(0x17, Math.Min(3u, read("KeyboardDelay", 1)), IntPtr.Zero, 2); SpiPlain(0x0B, read("KeyboardSpeed", 31), IntPtr.Zero, 2);
+        }
+        [DllImport("user32.dll", SetLastError = true, EntryPoint = "SystemParametersInfoW")] static extern bool SpiPlain(uint action, uint n, IntPtr v, uint flags);
         [StructLayout(LayoutKind.Sequential)] struct Keys2 { public int Size, Flags; }
         [StructLayout(LayoutKind.Sequential)] struct Keys6 { public int Size, Flags, Wait, Delay, Repeat, Bounce; }
         [DllImport("user32.dll", SetLastError = true, EntryPoint = "SystemParametersInfoW")] static extern bool SpiKeys(uint action, int size, ref Keys2 v, uint flags);

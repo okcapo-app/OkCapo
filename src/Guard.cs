@@ -78,15 +78,39 @@ namespace OkCapoApp
             if (!Values.Same(Reg.Get("HKCU", RunKey, Name), Command)) Reg.Set("HKCU", RunKey, Name, Command); Start();
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public static int GuardMain()
+        // Il guardiano non sparisce in silenzio: scrive nel diario perche si chiude. Finche e acceso lascia un segno: se al prossimo avvio il segno c'e ancora, l'ultima volta e caduto.
+        internal static string Why; static string Sign { get { return Path.Combine(Store.Dir, "guardiano-acceso.txt"); } }
+        internal static string Fell(string mark, DateTime boot)
         {
+            DateTime at; if (!DateTime.TryParseExact((mark ?? "").Trim(), "o", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out at)) return null; string since = at.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
+            return at.ToUniversalTime() < boot.ToUniversalTime() ? "Guardiano: era acceso dal " + since + " e il PC si è spento di colpo" : "Guardiano: era acceso dal " + since + " e si è chiuso senza dire perché. L'ho riacceso";
+        }
+        internal static void Begin() { try { if (File.Exists(Sign)) { string s = Fell(File.ReadAllText(Sign), DateTime.UtcNow - TimeSpan.FromMilliseconds(GetTickCount64())); if (s != null) Store.Log(s); } Directory.CreateDirectory(Store.Dir); File.WriteAllText(Sign, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)); } catch (Exception) { } }
+        static int ended; internal static void End() { if (Interlocked.Exchange(ref ended, 1) == 1) return; try { File.Delete(Sign); } catch (Exception) { } Store.Log("Guardiano chiuso: " + (Why ?? "non so perché")); }
+        [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+        // Caduto per un errore: prima di chiudersi ne accende uno nuovo, che aspetta il suo posto. Se cade appena acceso no: non deve ripartire all'infinito.
+        internal static int Lived = 60000; // le prove l'accorciano
+        static void Fallen(object error, Stopwatch alive)
+        {
+            var x = error as Exception; bool again = alive.ElapsedMilliseconds >= Lived; Store.Log("ERRORE guardiano, si chiude: " + (x == null ? "?" : x.GetType().Name + ": " + x.Message) + (again ? ". Ne accendo un altro" : "")); try { File.Delete(Sign); } catch (Exception) { } // il motivo e gia scritto
+            if (again) try { using (Process.Start(new ProcessStartInfo(Installer.Exe, "--guardiano dopo") { UseShellExecute = false })) { } } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static int GuardMain(bool after = false)
+        {
+            for (int i = 0; after && i < 120 && Running; i++) Thread.Sleep(250);
             bool mine; using (var m = new Mutex(true, Alive, out mine))
             {
                 if (!mine) return 0; if (!Enabled) { m.ReleaseMutex(); return 0; } Application.EnableVisualStyles();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => Store.Log("ERRORE guardiano: " + e.Exception.GetType().Name + ": " + e.Exception.Message);
+                var alive = Stopwatch.StartNew(); AppDomain.CurrentDomain.UnhandledException += (s, e) => Fallen(e.ExceptionObject, alive);
+#if PROVA
+                string fall = Environment.GetEnvironmentVariable("OKCAPO_CADE"); if (fall != null && !after) { Lived = fall == "subito" ? 60000 : 1000; new Thread(() => { Thread.Sleep(2500); throw new InvalidOperationException("caduta di prova"); }).Start(); }
+#endif
+                Microsoft.Win32.SystemEvents.SessionEnded += (s, e) => { Why = "il PC si spegne o si riavvia"; End(); }; Begin(); // qui Windows chiude tutto subito dopo: si scrive adesso o mai
                 using (var stop = new EventWaitHandle(false, EventResetMode.AutoReset, StopName)) using (var tray = new Tray(stop)) Application.Run(tray);
-                m.ReleaseMutex(); return 0;
+                End(); m.ReleaseMutex(); return 0;
             }
         }
     }
@@ -133,7 +157,7 @@ namespace OkCapoApp
             });
             Try(() =>
             {
-                int n = Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41) and " + Logs.Days(14) + "]]", 50).Count; if (n >= 3) l.Add(new Alert { Key = "spegnimenti", Text = "Il PC si è spento di colpo " + n + " volte in due settimane. Apri OkCapo per capire perché." });
+                int n = Logs.Read("System", "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41) and " + Logs.Days(14) + "]]", 50).Count; Raised.Blame ram = null; try { ram = Raised.Look(); } catch (Exception) { } string say = Raised.Alert(n, ram); if (say != null) l.Add(new Alert { Key = "spegnimenti", Text = say });
             });
             Try(() => { if (DateTime.Now - Since("riavvio-dal", Updates.RebootWaiting()) > TimeSpan.FromDays(3)) l.Add(new Alert { Key = "riavvio", Text = "Windows aspetta un riavvio da più di tre giorni. Fallo quando ti è comodo." }); });
             if (settled) Try(() =>
@@ -176,15 +200,16 @@ namespace OkCapoApp
         public Tray(EventWaitHandle stop)
         {
             if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); ui = SynchronizationContext.Current;
-            calm = Load(); alarm = WithDot(calm); var menu = new ContextMenu(new[] { new MenuItem("Apri OkCapo", (s, e) => Open()) { DefaultItem = true }, new MenuItem("Silenzio per oggi", (s, e) => { Store.SetPref("silenzio-fino", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)); Rest(); }), new MenuItem("-"), new MenuItem("Spegni il guardiano", (s, e) => { Task.Run(() => Guard.Disable()); }), new MenuItem("Esci fino al prossimo avvio", (s, e) => ExitThread()) });
+            calm = Load(); alarm = WithDot(calm); var menu = new ContextMenu(new[] { new MenuItem("Apri OkCapo", (s, e) => Open()) { DefaultItem = true }, new MenuItem("Silenzio per oggi", (s, e) => { Store.SetPref("silenzio-fino", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)); Rest(); }), new MenuItem("-"), new MenuItem("Spegni il guardiano", (s, e) => { Task.Run(() => Guard.Disable()); }), new MenuItem("Esci fino al prossimo avvio", (s, e) => { Guard.Why = "l'hai chiuso tu dal menu, fino al prossimo avvio"; ExitThread(); }) });
             icon = new NotifyIcon { Icon = calm, Text = "OkCapo è accesa. Doppio clic per aprirla.", ContextMenu = menu, Visible = true }; icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Open(); }; icon.BalloonTipClicked += (s, e) => Open();
             // I primi tre minuti dopo l'accensione il PC ha altro da fare.
             timer = new System.Windows.Forms.Timer { Interval = 180000 }; timer.Tick += (s, e) => { timer.Interval = waiting != null ? 60000 : 600000; Tick(); }; timer.Start();
             // Quando si apre un gioco, prepara il PC. Costa un'occhiata ogni dieci secondi, e solo se la persona l'ha acceso.
             // Prima si rimette a posto quello rimasto a meta, poi, se il PC si era spento di colpo mentre si giocava, lo si dice.
-            Task.Run(() => { Matches.Honest(); try { Turbo.Recover(); return Round.Back(Round.Recover()); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => { if (t.Result != null) ui.Post(x => { if (MaySay) icon.ShowBalloonTip(10000, "OkCapo", t.Result, ToolTipIcon.Info); }, null); });
+            Task.Run(() => { Matches.Honest(); try { Turbo.Recover(); string played = Round.Back(Round.Recover()); return played ?? (Trying.Look(false) ? Trying.Told : null); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => { if (t.Result != null) ui.Post(x => { if (MaySay) icon.ShowBalloonTip(10000, "OkCapo", t.Result, ToolTipIcon.Info); }, null); });
+            Later.Told = s => ui.Post(x => { if (s != null && MaySay) icon.ShowBalloonTip(10000, "OkCapo", s, ToolTipIcon.Info); }, null); // le impostazioni messe appena chiuso il gioco
             play = new System.Windows.Forms.Timer { Interval = 10000 }; play.Tick += (s, e) => Follow(); play.Start();
-            wait = ThreadPool.RegisterWaitForSingleObject(stop, (o, late) => ui.Post(x => ExitThread(), null), null, -1, true);
+            wait = ThreadPool.RegisterWaitForSingleObject(stop, (o, late) => ui.Post(x => { Guard.Why = Guard.Enabled ? "si aggiorna o cambia impostazioni" : "l'hai spento tu"; ExitThread(); }, null), null, -1, true);
         }
         static bool MaySay { get { return Guard.Notices && Store.Pref("silenzio-fino", "") != DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); } } // avvisi accesi, e niente "Silenzio per oggi"
         void Follow()

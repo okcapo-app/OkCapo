@@ -109,14 +109,26 @@ namespace OkCapoApp
                 Id = "edge", Group = "Meno processi", Title = "Edge chiuso davvero", Info = "Quando chiudi Edge si chiude tutto, e non si prepara più da solo all'avvio del PC.", Beware = "Nelle impostazioni di Edge comparirà “gestito dalla tua organizzazione”: è normale, sparisce se annulli.",
                 Slots = new[] { Slot.Reg("HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", 0, 1, false), Slot.Reg("HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0, 1, false) }
             });
+            l.Add(Fewer.ChromeMod());
             l.Add(new Mod
             {
-                Id = "tasti", Group = "Gusti personali", Title = "Maiusc non apre più finestre", Info = "Se premi Maiusc cinque volte Windows apre i Tasti permanenti e può buttarti fuori dal gioco. Spengo solo questa scorciatoia, e quelle uguali di altri due tasti.", After = Native.ApplyKeys,
+                Id = PlanBrake.UsbId, Group = "Periferiche", Title = "Mouse e tastiera sempre svegli", Info = "Con la corrente attaccata Windows non mette più a riposo le prese USB. Non dà FPS: evita che mouse, tastiera o cuffie si addormentino e si stacchino dopo una pausa. Se non ti è mai successo può non cambiare niente. A batteria resta com'è.",
+                Unfit = pc => pc.Managed ? "Lo decide chi gestisce questo PC." : !PlanBrake.UsbKnown ? "Qui Windows non ha questa voce." : null, Suggest = pc => Profile.Gamer ? "Adesso Windows può metterle a riposo anche con la corrente attaccata." : null, Slots = PlanBrake.UsbSlots()
+            });
+            l.Add(new Mod
+            {
+                Id = "tastiera", Group = "Periferiche", Title = "Tastiera più pronta", Info = "Se tieni premuto un tasto, si ripete prima e più in fretta. Si sente quando scrivi in chat e nei menu: nei giochi i comandi restano uguali.", After = Native.ApplyKeyboard,
+                Unfit = pc => KeysUsed ? "Usi i Tasti permanenti o il Filtro tasti: la lascio com'è." : null, Suggest = pc => Profile.Gamer && FactoryKeys ? "È ancora come la mette Windows di fabbrica: può rispondere prima." : null,
+                Slots = new[] { Slot.Reg("HKCU", @"Control Panel\Keyboard", "KeyboardDelay", "0", "1", false), Slot.Reg("HKCU", @"Control Panel\Keyboard", "KeyboardSpeed", "31", "31", true) }
+            });
+            l.Add(new Mod
+            {
+                Id = "tasti", Group = "Periferiche", Title = "Maiusc non apre più finestre", Suggest = pc => Profile.Gamer ? "Nei giochi Maiusc si preme di continuo: con cinque colpi Windows può buttarti fuori dalla partita." : null, Info = "Se premi Maiusc cinque volte Windows apre i Tasti permanenti e può buttarti fuori dal gioco. Spengo solo questa scorciatoia, e quelle uguali di altri due tasti.", After = Native.ApplyKeys,
                 Unfit = pc => KeysUsed ? "Usi i Tasti permanenti o il Filtro tasti: li lascio come sono." : null, Slots = new[] { KeySlot(0), KeySlot(1), KeySlot(2) }
             });
             l.Add(new Mod
             {
-                Id = "mouse", Group = "Gusti personali", Title = "Mouse senza accelerazione", Info = "Il puntatore fa sempre la stessa strada, che tu muova la mano piano o veloce.", Beware = "All'inizio la mira sembra diversa: servono alcuni giorni per abituarsi. Molti giochi la ignorano già da soli.", After = Native.ApplyMouse,
+                Id = "mouse", Group = "Periferiche", Title = "Mouse senza accelerazione", Suggest = pc => Profile.Gamer ? "Negli sparatutto quasi tutti la tengono spenta. All'inizio la mira cambia: decidi tu." : null, Info = "Il puntatore fa sempre la stessa strada, che tu muova la mano piano o veloce.", Beware = "All'inizio la mira sembra diversa: servono alcuni giorni per abituarsi. Molti giochi la ignorano già da soli.", After = Native.ApplyMouse,
                 Slots = new[] { Slot.Reg("HKCU", @"Control Panel\Mouse", "MouseSpeed", "0", "1", false), Slot.Reg("HKCU", @"Control Panel\Mouse", "MouseThreshold1", "0", "6", false), Slot.Reg("HKCU", @"Control Panel\Mouse", "MouseThreshold2", "0", "10", false) }
             });
             return l;
@@ -124,6 +136,7 @@ namespace OkCapoApp
         // Cinque colpi di Maiusc e Windows apre una finestra davanti al gioco. Si spegne solo la scorciatoia: la funzione per chi ne ha bisogno resta dov'e.
         static int KeyFlags(string which, int normal) { int x; return int.TryParse(Convert.ToString(Reg.Get("HKCU", @"Control Panel\Accessibility\" + which, "Flags")), out x) ? x : normal; }
         static readonly string[] KeyNames = { "StickyKeys", "ToggleKeys", "Keyboard Response" }; static readonly int[] KeyNormal = { 510, 62, 126 };
+        static bool FactoryKeys { get { string d = Convert.ToString(Reg.Get("HKCU", @"Control Panel\Keyboard", "KeyboardDelay")); return d.Length == 0 || d == "1"; } } // 2 e 3 li ha scelti la persona
         internal static bool KeysUsed { get { return KeyNames.Where((n, i) => (KeyFlags(n, KeyNormal[i]) & 1) != 0).Any(); } }
         static Slot KeySlot(int i)
         {
@@ -153,6 +166,7 @@ namespace OkCapoApp
             if (string.IsNullOrEmpty(id)) return null;
             if (id == FiveM.Id) return FiveM.Graphics(); if (id == PlanBrake.Id) return PlanBrake.AsMod(); if (id == Reserve.Id) return Reserve.AsMod();
             if (id.StartsWith("gioco|", StringComparison.Ordinal)) return GameFile.Find(id);
+            if (id.StartsWith(Leftover.Mark, StringComparison.Ordinal)) return Leftover.Find(id);
             if (id.StartsWith("nvidia|", StringComparison.Ordinal)) return Drs.Find(id);
             if (id.StartsWith("scheda-forte|", StringComparison.Ordinal)) return Force.Find(id);
             if (id.StartsWith("avvio|", StringComparison.Ordinal)) { var s = StartupItem.Find(id); return s == null ? null : s.AsMod(); }
@@ -167,7 +181,7 @@ namespace OkCapoApp
                 new Manual { Title = "Schermo sempre fluido (G-SYNC o FreeSync)", Detail = "Se il tuo schermo ce l'ha, si accende dal menu dello schermo e dal programma della scheda video. Toglie gli strappi nell'immagine.", Link = "ms-settings:display-advancedgraphics", LinkText = "Apri Grafica" },
                 new Manual { Title = "Programmi che lavorano di nascosto", Detail = "In App installate, apri le opzioni avanzate di un'app e scegli Mai alla voce sulle attività in background.", Link = "ms-settings:appsfeatures", LinkText = "Apri App" },
                 new Manual { Title = "Aggiornamenti condivisi con altri PC", Detail = "Windows può mandare pezzi di aggiornamenti ad altri computer usando la tua linea. Puoi limitarlo ai PC di casa.", Link = "ms-settings:delivery-optimization", LinkText = "Apri Ottimizzazione" },
-                new Manual { Title = "Widget: meno processi aperti", Detail = "Il riquadro con meteo e notizie tiene aperti diversi processi, anche se non lo guardi mai. Spegni “Widget” nella barra delle applicazioni: Windows non lascia farlo ai programmi.", Link = "ms-settings:taskbar", LinkText = "Apri Barra" }
+                new Manual { Title = "Widget: nascondi meteo e notizie", Detail = "Toglie il riquadro dalla barra. Alcuni pezzi possono restare aperti, ma dormono. Spegni “Widget” nella barra delle applicazioni: Windows non lascia farlo ai programmi.", Link = "ms-settings:taskbar", LinkText = "Apri Barra" }
             };
         }
         public static List<Manual> Never()
@@ -175,7 +189,7 @@ namespace OkCapoApp
             return new List<Manual>
             {
                 new Manual { Title = "Spegnere antivirus, firewall o aggiornamenti", Detail = "Lascia il PC scoperto. I giochi non vanno più veloci in modo che si noti." },
-                new Manual { Title = "Spegnere l'integrità della memoria", Detail = "Protegge da driver pericolosi, e alcuni giochi online la pretendono. Se vuoi cambiarla lo decidi tu, in Sicurezza di Windows." },
+                new Manual { Title = "Spegnere l'integrità della memoria", Detail = "Protegge da driver pericolosi, e alcuni giochi online la pretendono. Da ottobre 2026 Windows 11 l'accende da solo. Può costare qualche FPS dove frena il processore, ma è una protezione vera." },
                 new Manual { Title = "Pulire il registro o “liberare la RAM”", Detail = "Non danno velocità. Il primo può rompere Windows, il secondo fa scattare i giochi subito dopo." },
                 new Manual { Title = "Spegnere servizi e togliere app di Windows in blocco", Detail = "I problemi arrivano settimane dopo: stampante, Store, accesso ai giochi. E spesso non si torna indietro." },
                 new Manual { Title = "I trucchi per la connessione", Detail = "Nagle, “20% di banda riservata” e simili non cambiano il ping dei giochi, o lo peggiorano." },
@@ -190,7 +204,7 @@ namespace OkCapoApp
         public string Id, Title, Hive, Path, Advice, Locked; public bool Missing;
         string approved, name;
         const string Cv = @"Microsoft\Windows\CurrentVersion\", Ok = @"Software\" + Cv + @"Explorer\StartupApproved\";
-        static readonly Regex Keep = new Regex(@"SecurityHealth|Defender|Rtk|RAVCpl|RtHD|Realtek|Nahimic|Waves|Synaptics|SynTP|\bETD|Elan|Alps|igfx|NvBackend|NVIDIA|\bAMD\b|RadeonSoftware|Vanguard|vgtray|EasyAntiCheat|BattlEye|FACEIT|1Password|Bitwarden|KeePass|LastPass|Dashlane|Avast|\bAVG|Kaspersky|ESET|egui|Norton|McAfee|Bitdefender|Malwarebytes|Sophos|F-Secure|Acronis|Macrium|Veeam|Backup|OneDrive|Dropbox|Google ?Drive|iCloud|NVDA|JAWS|Narrator|Tobii|Wacom|ctfmon|OkCapo", RegexOptions.IgnoreCase);
+        internal static readonly Regex Keep = new Regex(@"SecurityHealth|Defender|Rtk|RAVCpl|RtHD|Realtek|Nahimic|Waves|Synaptics|SynTP|\bETD|Elan|Alps|igfx|NvBackend|NVIDIA|\bAMD\b|RadeonSoftware|Vanguard|vgtray|EasyAntiCheat|BattlEye|FACEIT|1Password|Bitwarden|KeePass|LastPass|Dashlane|Avast|\bAVG|Kaspersky|ESET|egui|Norton|McAfee|Bitdefender|Malwarebytes|Sophos|F-Secure|Acronis|Macrium|Veeam|Backup|OneDrive|Dropbox|Google ?Drive|iCloud|NVDA|JAWS|Narrator|Tobii|Wacom|ctfmon|OkCapo", RegexOptions.IgnoreCase);
         static readonly Regex Useless = new Regex(@"Discord|Spotify|\bSteam|EpicGames|Epic Games|Opera|Teams|Skype|EADM|EA ?Desktop|EALauncher|Ubisoft|upc\.exe|Battle\.net|GalaxyClient|GOG|uTorrent|BitTorrent|qBittorrent|CCleaner|Adobe|Creative Cloud|iTunesHelper|Overwolf|WhatsApp|Telegram|Zoom|MicrosoftEdgeAutoLaunch|GoogleChromeAutoLaunch|Riot ?Client|Parsec|CapCut|CurseForge|Medal|Roblox", RegexOptions.IgnoreCase);
 
         public static List<StartupItem> All()

@@ -91,7 +91,7 @@ namespace OkCapoApp
     // ---- memoria ----------------------------------------------------------------------
     public class Stick
     {
-        public long Size; public int Now, Kind, Form, Rated; public string Where = "", Part = "";
+        public long Size; public int Now, Kind, Form, Rated, Said; public string Where = "", Part = ""; // Said = la velocita scritta nella sigla, anche quando non si sa se e promessa
         public string Channel; // controller e canale, oppure null se la scheda madre non lo dice
         static readonly int[] Ddr4 = { 2133, 2400, 2666, 2800, 2933, 3000, 3200, 3333, 3400, 3466, 3600, 3733, 3800, 4000, 4133, 4266, 4400, 4600, 4800, 5000, 5333 };
         static readonly int[] Ddr5 = { 4000, 4800, 5200, 5600, 6000, 6200, 6400, 6600, 6800, 7000, 7200, 7600, 7800, 8000, 8200, 8400, 8800, 9600 };
@@ -102,19 +102,25 @@ namespace OkCapoApp
             return Wmi.Ask(@"\\.\root\cimv2", "SELECT BankLabel,DeviceLocator,Capacity,ConfiguredClockSpeed,SMBIOSMemoryType,FormFactor,PartNumber FROM Win32_PhysicalMemory", 10).Where(d => d.Num("Capacity") > 0).Select(d =>
             {
                 var s = new Stick { Size = d.Num("Capacity"), Now = (int)d.Num("ConfiguredClockSpeed"), Kind = (int)d.Num("SMBIOSMemoryType"), Form = (int)d.Num("FormFactor"), Part = d.Str("PartNumber"), Where = d.Str("BankLabel") + " " + d.Str("DeviceLocator") };
-                s.Rated = FromPart(s.Part, s.Kind); var c = Regex.Match(s.Where, @"Controller\s*(\d)", RegexOptions.IgnoreCase); var m = Regex.Match(s.Where, @"CHANNEL[\s_-]*([A-H]|\d)(?![A-Za-z])|DIMM[_ ]?([A-D])\d", RegexOptions.IgnoreCase);
+                s.Rated = FromPart(s.Part, s.Kind); s.Said = s.Rated > 0 ? s.Rated : Team(s.Part, s.Kind); var c = Regex.Match(s.Where, @"Controller\s*(\d)", RegexOptions.IgnoreCase); var m = Regex.Match(s.Where, @"CHANNEL[\s_-]*([A-H]|\d)(?![A-Za-z])|DIMM[_ ]?([A-D])\d", RegexOptions.IgnoreCase);
                 s.Channel = c.Success || m.Success ? (c.Success ? c.Groups[1].Value : "") + "|" + (m.Success ? (m.Groups[1].Value + m.Groups[2].Value).ToUpperInvariant() : "") : null; return s;
             }).ToList();
         }
         // La velocita scritta sulla scatola si ricava solo dai codici delle marche conosciute. Zero = non la so.
         public static int FromPart(string part, int kind)
         {
-            part = (part ?? "").Trim().ToUpperInvariant(); string gen = kind == 26 ? "4" : kind == 34 ? "5" : null; if (gen == null) return 0;
+            part = (part ?? "").Trim().ToUpperInvariant(); string gen = kind == 26 ? "4" : kind == 34 ? "5" : null; if (gen == null) return 0; int team = Team(part, kind); if (team > 0) return OnlyProfile(team, kind) ? team : 0;
             var m = Regex.Match(part, @"^CM[A-Z0-9]{1,3}\d{1,3}G[XS]" + gen + @"M\d[A-Z](\d{4})[CZ]"); if (!m.Success) m = Regex.Match(part, "^F" + gen + @"-(\d{4})[CJ]"); int v = 0; var old = m.Success || gen != "4" ? Match.Empty : Regex.Match(part, @"^(?:HX4|BL\d{1,2}G)(\d{2})C"); // HyperX e Ballistix
             if (m.Success) v = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
             else { m = old.Success ? old : Regex.Match(part, "^KF" + gen + @"(\d{2})[CS]"); if (m.Success) { v = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 100; v = v == 2600 ? 2666 : v == 2900 ? 2933 : v == 3700 ? 3733 : v; } }
             return (gen == "4" ? Ddr4 : Ddr5).Contains(v) ? v : 0;
         }
+        // TeamGroup: la sigla dice la velocita, ma e la stessa per i banchi normali e per quelli con il profilo.
+        internal static int Team(string part, int kind) { var m = Regex.Match((part ?? "").Trim(), @"^(?:TEAMGROUP-)?(?:UD|SD)([45])-(\d{4})$", RegexOptions.IgnoreCase); if (!m.Success || kind != (m.Groups[1].Value == "4" ? 26 : 34)) return 0; int v = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); return (kind == 26 ? Ddr4 : Ddr5).Contains(v) ? v : 0; }
+        // Velocita che esistono solo con XMP o EXPO acceso. La DDR5 a 6400 si vende anche normale, quindi resta fuori.
+        internal static bool OnlyProfile(int v, int kind) { return kind == 26 ? v == 3000 || v >= 3600 : kind == 34 && v >= 6000 && v != 6400; }
+        // La velocita di partenza, quella con il profilo spento. Alcune schede madri dichiarano la meta esatta. Zero = non e una di quelle.
+        internal static int Start(int now, int kind) { foreach (int x in kind == 26 ? new[] { 2133, 2400, 2666 } : kind == 34 ? new[] { 4800, 5200, 5600 } : new int[0]) if (Math.Abs(now - x) <= 12 || Math.Abs(now * 2 - x) <= 12) return x; return 0; }
     }
 
     // ---- scheda video ------------------------------------------------------------------
@@ -134,7 +140,7 @@ namespace OkCapoApp
             }
         }
     }
-    public static class Gpu
+    public static partial class Gpu
     {
         const string Class = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
         public class Load { public int Percent, Temp; }
@@ -250,7 +256,7 @@ namespace OkCapoApp
         // Con NVIDIA lo dice il suo driver, con le altre Windows: niente pezzi di AMD o Intel caricati qui dentro.
         public static void Strain(out int full, out int hot)
         {
-            full = hot = -1; lock (once) { Ready(); if (way == 2) { try { Windows(out full, out hot); } catch (Exception) { full = hot = -1; } return; } if (way != 1) return; try { Mem m; if (nvmlDeviceGetMemoryInfo(card, out m) == 0 && m.Total > 0) full = (int)(m.Used * 100 / m.Total); ulong r; if (nvmlDeviceGetCurrentClocksThrottleReasons(card, out r) == 0) hot = (r & 0x60) != 0 ? 1 : 0; Tight = (r & 0x84) != 0 ? 1 : 0; } catch (EntryPointNotFoundException) { } }
+            full = hot = -1; lock (once) { Ready(); Tight = Held = -1; if (way == 2) { try { Windows(out full, out hot); } catch (Exception) { full = hot = -1; } return; } if (way != 1) return; try { Mem m; if (nvmlDeviceGetMemoryInfo(card, out m) == 0 && m.Total > 0) full = (int)(m.Used * 100 / m.Total); ulong r; if (nvmlDeviceGetCurrentClocksThrottleReasons(card, out r) == 0) { int tight, held; Reasons(r, out hot, out tight, out held); Tight = tight; Held = held; } } catch (EntryPointNotFoundException) { } }
         }
         [StructLayout(LayoutKind.Sequential)] struct Bar1 { public ulong Total, Free, Used; }
         [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int nvmlDeviceGetBAR1MemoryInfo(IntPtr h, out Bar1 m);
@@ -295,7 +301,7 @@ namespace OkCapoApp
 #if PROVA
         internal static void Way(int w) { lock (once) { way = w; } } // le prove guardano questa scheda come se non fosse NVIDIA
 #endif
-        static void Ready() { if (way != 0) return; way = 2; try { if (nvmlInit_v2() == 0 && nvmlDeviceGetHandleByIndex_v2(0, out card) == 0) way = 1; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
+        static void Ready() { if (way != 0) return; way = 2; try { if (nvmlInit_v2() == 0 && nvmlDeviceGetHandleByIndex_v2(0, out card) == 0) { way = 1; var big = Choose(null); if (big != IntPtr.Zero) card = big; } } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
         static int way; static IntPtr card; static readonly object once = new object();
         public static Load Now()
         {

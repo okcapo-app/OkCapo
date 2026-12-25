@@ -76,7 +76,15 @@ NEI GIOCHI
 - FiveM: OkCapo non ferma, non chiude e non rallenta mai FiveM, gli antitrucchi e i servizi di Windows
   che i server possono controllare. Nella pagina Gioca vedi se sono accesi.
   Non fare pulizie poco prima di un controllo dello staff: può sembrare che nascondi qualcosa.
-- Le immagini dei giochi sono quelle che hai già sul tuo PC: dentro OkCapo non ce n'è nessuna.
+- Le foto dei giochi: OkCapo usa prima quelle che hai già sul PC. Se una manca la prende dal negozio ufficiale
+  (Steam, Epic, Microsoft o GOG), se lasci accesa la voce "Foto dei giochi". Per i giochi Riot non chiede
+  niente. Con il tasto destro su una copertina ne puoi scegliere una tua, o tenere solo l'icona.
+- Dentro OkCapo non c'è nessuna immagine di giochi. Le immagini e i nomi dei giochi sono dei loro
+  proprietari. OkCapo non è collegata a Steam, Epic, Microsoft, Riot, Rockstar o altri, e non è approvata da
+  loro.
+- "Copia per OkCapo", sotto i giochi che non conosce ancora: copia una riga con il nome del gioco e delle sue
+  voci di grafica, così puoi mandarla a chi fa OkCapo. Non ci sono il tuo nome, il tuo PC o le tue cartelle, e
+  da sola non parte.
 - Quanto si guadagna dipende dal PC: tanto se qualcosa lo frenava, quasi niente se era già a posto.
 
 
@@ -95,6 +103,8 @@ COSA NON FA
   manda solo un numero a caso, la versione, se hai un profilo, i giorni e i minuti d'uso. Mai nickname,
   password o dati del PC. Se la lasci vuota funziona tutto lo stesso, e puoi cambiare idea nelle
   Impostazioni: quello che era stato mandato viene cancellato.
+- Se lasci accesa la voce "Foto dei giochi", il negozio a cui chiede una copertina vede quale gioco è e, come
+  ogni sito, il tuo indirizzo internet. Mai il tuo nome o il tuo account. Si spegne all'inizio o in Impostazioni.
 - La prova della rete parte solo se la premi tu, e la rete durante la partita solo se la accendi.
 - "Il ritardo sale se qualcuno scarica?" scarica fino a 100 MB da Cloudflare, solo se premi tu.
 - Non spegne protezioni, non cancella foto o documenti, non chiede password di altri siti.
