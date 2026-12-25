@@ -55,7 +55,7 @@ namespace OkCapoApp
             if (x[1] == "?") { if (!Fixed(Native.ActivePlan())) SetMode(Guid.Empty.ToString()); Native.SetPlan(x[0]); } else { string was = Native.ActivePlan(); Native.SetPlan(x[0]); try { SetMode(x[1]); } catch (Exception) { Native.SetPlan(was); throw; } }
         }
         // Con un piano sempre al massimo non c'e niente da guadagnare, e la sospensione cambierebbe.
-        public static bool AlreadyFast() { try { return Fixed(Native.ActivePlan()); } catch (Friendly) { return false; } }
+        public static bool AlreadyFast() { try { string p = Native.ActivePlan(); return Fixed(p) && p != SaverPlan; } catch (Friendly) { return false; } }
         static Slot EnergySlot()
         {
             string now = Balanced; try { string p = Native.ActivePlan(); if (!Fixed(p)) now = p; } catch (Friendly) { } // il piano del produttore del portatile si lascia stare
@@ -111,10 +111,24 @@ namespace OkCapoApp
             });
             l.Add(new Mod
             {
+                Id = "tasti", Group = "Gusti personali", Title = "Maiusc non apre più finestre", Info = "Se premi Maiusc cinque volte Windows apre i Tasti permanenti e può buttarti fuori dal gioco. Spengo solo questa scorciatoia, e quelle uguali di altri due tasti.", After = Native.ApplyKeys,
+                Unfit = pc => KeysUsed ? "Usi i Tasti permanenti o il Filtro tasti: li lascio come sono." : null, Slots = new[] { KeySlot(0), KeySlot(1), KeySlot(2) }
+            });
+            l.Add(new Mod
+            {
                 Id = "mouse", Group = "Gusti personali", Title = "Mouse senza accelerazione", Info = "Il puntatore fa sempre la stessa strada, che tu muova la mano piano o veloce.", Beware = "All'inizio la mira sembra diversa: servono alcuni giorni per abituarsi. Molti giochi la ignorano già da soli.", After = Native.ApplyMouse,
                 Slots = new[] { Slot.Reg("HKCU", @"Control Panel\Mouse", "MouseSpeed", "0", "1", false), Slot.Reg("HKCU", @"Control Panel\Mouse", "MouseThreshold1", "0", "6", false), Slot.Reg("HKCU", @"Control Panel\Mouse", "MouseThreshold2", "0", "10", false) }
             });
             return l;
+        }
+        // Cinque colpi di Maiusc e Windows apre una finestra davanti al gioco. Si spegne solo la scorciatoia: la funzione per chi ne ha bisogno resta dov'e.
+        static int KeyFlags(string which, int normal) { int x; return int.TryParse(Convert.ToString(Reg.Get("HKCU", @"Control Panel\Accessibility\" + which, "Flags")), out x) ? x : normal; }
+        static readonly string[] KeyNames = { "StickyKeys", "ToggleKeys", "Keyboard Response" }; static readonly int[] KeyNormal = { 510, 62, 126 };
+        internal static bool KeysUsed { get { return KeyNames.Where((n, i) => (KeyFlags(n, KeyNormal[i]) & 1) != 0).Any(); } }
+        static Slot KeySlot(int i)
+        {
+            string on = (KeyFlags(KeyNames[i], KeyNormal[i]) & ~12).ToString(System.Globalization.CultureInfo.InvariantCulture); var s = Slot.Reg("HKCU", @"Control Panel\Accessibility\" + KeyNames[i], "Flags", on, KeyNormal[i].ToString(System.Globalization.CultureInfo.InvariantCulture), false);
+            s.Is = v => { int x; return int.TryParse(Convert.ToString(v), out x) && (x & 4) == 0; }; return s;
         }
         static Slot[] Adverts()
         {
@@ -137,7 +151,7 @@ namespace OkCapoApp
         public static Mod Find(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            if (id == FiveM.Id) return FiveM.Graphics();
+            if (id == FiveM.Id) return FiveM.Graphics(); if (id == PlanBrake.Id) return PlanBrake.AsMod(); if (id == Reserve.Id) return Reserve.AsMod();
             if (id.StartsWith("gioco|", StringComparison.Ordinal)) return GameFile.Find(id);
             if (id.StartsWith("nvidia|", StringComparison.Ordinal)) return Drs.Find(id);
             if (id.StartsWith("scheda-forte|", StringComparison.Ordinal)) return Force.Find(id);

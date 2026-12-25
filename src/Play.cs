@@ -120,7 +120,7 @@ namespace OkCapoApp
             var c = Card(p, "I tuoi FPS"); var x = past[past.Count - 1]; string when = x.When.Date == DateTime.Today ? "oggi alle " + x.When.ToString("HH:mm", It) : x.When.ToString("d MMMM", It);
             Row(c, x.Average.ToString("0", It) + " FPS di media, " + x.Low.ToString("0", It) + " nei momenti peggiori", "Partita " + (x.When.Date == DateTime.Today ? "di " : x.When.Day == 8 || x.When.Day == 11 ? "dell'" : "del ") + when + ", " + Math.Max(1, Math.Round(x.Seconds / 60)).ToString("0", It) + " minuti misurati, " + (x.Boost ? "con il PC preparato." : "senza preparare il PC.") + (x.Seconds < 480 ? " È una misura breve: nei primi minuti ci sono i caricamenti, che abbassano i momenti peggiori." : ""), null);
             Row(c, Brake.Title(x.State), Brake.Advice(x.State) + (x.Card >= 0 ? " Scheda video al " + x.Card + "%." : ""), g != null && (x.State == "processore" || x.State == "scheda" || x.State == "limite") ? Btn("Cosa cambiare", "Ghost", () => Go("dentro")) : null); if (x.State == "scheda" && g != null) TuningRow(c, g.Id, card);
-            if (!said && !string.IsNullOrEmpty(x.Trouble)) Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(x.Trouble), Brake.TroubleAdvice(x.Trouble), null);
+            if (!said && !string.IsNullOrEmpty(x.Trouble)) Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(x.Trouble), Brake.TroubleAdvice(x.Trouble), Cure(x.Trouble, x.Game));
             var jerk = g == null ? null : StutterReport.Load(g.Id); if (jerk != null) { Row(c, jerk.All.Count == 0 ? Icon("\uE73E", 18, "Good") : Icon("\uE7BA", 18, "Warn"), jerk.Title, jerk.Detail, null); var tip = jerk.Advice; if (tip != null) Row(c, tip[0], tip[1], null); }
             var buy = Recipe.Upgrade(past); if (buy != null) Row(c, buy[0], buy[1], null);
             var lad = Store.Pref("ladro|" + (g == null ? "" : g.Id), ""); if (lad.Length > 0) Row(c, "In sottofondo lavorava " + lad, lad.StartsWith("l'antivirus") ? "Stava controllando i file. Se succede spesso mentre giochi, lascialo finire prima." : "È stato il programma più pesante mentre giocavi. Chiuderlo prima ti dà più FPS.", null);
@@ -138,10 +138,16 @@ namespace OkCapoApp
             r.Title.Text = off.Count == 1 ? "Un servizio richiesto è spento" : off.Count + " servizi richiesti sono spenti"; r.Info.Text = "Alcuni server non ti fanno entrare o te lo contestano: " + string.Join(", ", off.ToArray()) + ". Non li ha spenti OkCapo.";
             Row(card, "Come si riaccendono", "Apri Servizi, fai doppio clic su ognuno, metti Tipo di avvio su Automatico, premi Applica e poi Avvia.", Btn("Apri Servizi", "Ghost", () => Launch("services.msc")));
         }
+        void ExtraCard(Panel p)
+        {
+            long size; int n = FiveM.Mods(out size); bool fresh = FiveM.Enhanced; if (n == 0 && !fresh) return; var c = Card(p, "Il tuo FiveM");
+            if (n > 0) Row(c, n == 1 ? "Hai aggiunto una mod" : "Hai aggiunto " + n + " file di mod", "Pesano " + (size >= 1L << 30 ? (size / 1073741824.0).ToString("0.0", It) + " GB" : Math.Max(1, size >> 20) + " MB") + ". Se FiveM scatta o si chiude da solo, prova una volta senza: è il primo controllo da fare.", null);
+            if (fresh) Row(c, "Usi FiveM con GTA V Enhanced", "È la versione nuova, ancora in prova. Se senti scatti, prova la versione normale: alcuni giocatori lì vanno meglio. I consigli sulla grafica qui sotto valgono per quella normale.", null);
+        }
         static bool AtLowest() { try { var t = FiveM.Graphics(); return t != null && t.Slots.All(s => s.Is(s.Get())); } catch (Exception) { return false; } }
         void FiveMCard(Panel p)
         {
-            CheckCard(Card(p, "Controlli dei server"), visit);
+            CheckCard(Card(p, "Controlli dei server"), visit); ExtraCard(p);
             Mod t; try { t = FiveM.Graphics(); } catch (Exception) { t = null; } if (t == null) return;
             var five = Card(p, "Grafica di FiveM"); int low = t.Slots.Count(s => s.Is(s.Get())), tot = t.Slots.Length;
             Row(five, (low == 1 ? "1 voce su " + tot + " è al minimo" : low + " voci su " + tot + " sono al minimo"), FiveM.Screen() + (low < tot ? ". Al minimo di solito il gioco è più fluido, ma è più brutto." : ". Più giù di così non si può andare."),

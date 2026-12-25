@@ -37,7 +37,7 @@
 
 ## Cosa cambia nel PC
 
-Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs).
+Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs), quelle del piano energetico in [`src/Brakes.cs`](src/Brakes.cs). La risoluzione dello schermo e dei giochi non viene mai cambiata.
 
 ## Come si installa e come si toglie
 

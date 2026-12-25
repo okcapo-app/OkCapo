@@ -21,7 +21,7 @@ namespace OkCapoApp
         public static string Sort(string module, string code, bool five)
         {
             string m = module ?? "", c = Clean(code);
-            if (c == "c0000006" || c == "c0000102" || c == "c0000185") return "disco"; if (c == "c0000017" || c == "c000012d" || c == "c000009a") return "memoria"; if (c.StartsWith("887a", StringComparison.Ordinal)) return "video";
+            if (c == "c0000006" || c == "c0000102" || c == "c0000185") return "disco"; if (c == "c0000017" || c == "c000012d" || c == "c000009a" || c == "e0000008") return "memoria"; if (c.StartsWith("887a", StringComparison.Ordinal)) return "video";
             if (Over.Any(o => m.StartsWith(o[0], StringComparison.OrdinalIgnoreCase))) return "sopra"; if (Card.IsMatch(m)) return "video"; if (five && Ros.IsMatch(m)) return "avvio"; if (five && Cfx.IsMatch(m)) return "fivem"; return "gioco";
         }
         static string Clean(string code) { string c = (code ?? "").Trim().ToLowerInvariant(); if (c.StartsWith("0x", StringComparison.Ordinal)) c = c.Substring(2); return Regex.IsMatch(c, "^[0-9a-f]{1,8}$") ? c.PadLeft(8, '0') : ""; }
@@ -57,7 +57,7 @@ namespace OkCapoApp
             switch (Kind)
             {
                 case "video": return again ? "È già successo: se hai spinto la scheda video, rimettila normale. Poi aggiorna il driver, o torna a quello di prima se è cominciato dopo un aggiornamento." : once + "Se si ripete, guarda il driver e la temperatura della scheda video.";
-                case "disco": return "Controlla la salute dei dischi nel controllo del PC, e fai verificare i file del gioco dal suo negozio."; case "memoria": return "Chiudi il browser e i programmi più grossi prima di giocare."; case "sopra": return again ? "Spegni quella funzione e riprova." : once + "Se si ripete, spegni quella funzione.";
+                case "disco": return "Controlla la salute dei dischi nel controllo del PC, e fai verificare i file del gioco dal suo negozio."; case "memoria": return "Chiudi il browser e i programmi più grossi prima di giocare." + (Code == "e0000008" ? " Si è fermata la parte di FiveM che disegna i menu del server: ogni tanto riempie la memoria. Con schede AMD qualche giocatore l'ha visto spesso, ma FiveM non l'ha confermato. Riavviare FiveM ogni paio d'ore aiuta." : ""); case "sopra": return again ? "Spegni quella funzione e riprova." : once + "Se si ripete, spegni quella funzione.";
                 case "avvio": return again ? "Chiudi FiveM, apri il Rockstar Launcher, controlla di essere dentro col tuo account e riprova." : "Di solito basta riaprire FiveM."; case "fivem": return again ? "Prova un altro server: se lì va bene, di solito è il server. Se succede ovunque, aggiorna FiveM." : once + "Se succede sempre sullo stesso server, di solito è il server.";
                 case "fermo": return again ? "Guarda la memoria libera e la salute del disco nel controllo del PC." : once.Trim(); case "spento": return Code == Button ? "Se l'hai fatto perché era tutto bloccato e succede ancora, guarda il driver e la temperatura della scheda video." : "Se succede di nuovo mentre giochi, controlla cavo e presa, togli la polvere e fai guardare l'alimentatore."; case "blu": return "Se si ripete, pensa a cosa hai installato o cambiato poco prima.";
             }

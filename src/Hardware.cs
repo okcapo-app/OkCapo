@@ -110,9 +110,9 @@ namespace OkCapoApp
         public static int FromPart(string part, int kind)
         {
             part = (part ?? "").Trim().ToUpperInvariant(); string gen = kind == 26 ? "4" : kind == 34 ? "5" : null; if (gen == null) return 0;
-            var m = Regex.Match(part, @"^CM[A-Z0-9]{1,3}\d{1,3}G[XS]" + gen + @"M\d[A-Z](\d{4})[CZ]"); if (!m.Success) m = Regex.Match(part, "^F" + gen + @"-(\d{4})[CJ]"); int v = 0;
+            var m = Regex.Match(part, @"^CM[A-Z0-9]{1,3}\d{1,3}G[XS]" + gen + @"M\d[A-Z](\d{4})[CZ]"); if (!m.Success) m = Regex.Match(part, "^F" + gen + @"-(\d{4})[CJ]"); int v = 0; var old = m.Success || gen != "4" ? Match.Empty : Regex.Match(part, @"^(?:HX4|BL\d{1,2}G)(\d{2})C"); // HyperX e Ballistix
             if (m.Success) v = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-            else { m = Regex.Match(part, "^KF" + gen + @"(\d{2})[CS]"); if (m.Success) { v = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 100; v = v == 2600 ? 2666 : v == 2900 ? 2933 : v == 3700 ? 3733 : v; } }
+            else { m = old.Success ? old : Regex.Match(part, "^KF" + gen + @"(\d{2})[CS]"); if (m.Success) { v = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 100; v = v == 2600 ? 2666 : v == 2900 ? 2933 : v == 3700 ? 3733 : v; } }
             return (gen == "4" ? Ddr4 : Ddr5).Contains(v) ? v : 0;
         }
     }
@@ -433,6 +433,20 @@ namespace OkCapoApp
             // Cambia solo la frequenza. Molti giocano con l'immagine allargata apposta: risoluzione e modo di riempire lo schermo restano i loro.
             x.Width = now.Width; x.Height = now.Height; if (now.FixedOutput != 0) { x.FixedOutput = now.FixedOutput; x.Fields |= 0x20000000; } return x;
         }
+        // Windows scrive 143 o 239 per schermi da 144 e 240: alle persone si dice il numero sulla scatola.
+        public static int Nice(int hz) { foreach (var n in new[] { 60, 75, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 300, 360, 390, 480, 500, 540 }) if (n - hz == 1) return n; return hz; }
+        // Il massimo degli Hz a una certa risoluzione, anche personalizzata. 0 = lo schermo non la elenca.
+        public static int BestAt(string name, int width, int height)
+        {
+            int best = 0; for (int i = 0; ; i++) { var m = Blank(); if (!EnumDisplaySettingsExW(name, i, ref m, 0)) return best; if (m.Width == width && m.Height == height && m.Bits == 32 && (m.Flags & 2) == 0) best = Math.Max(best, (int)m.Hz); }
+        }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Wall { public int Size, A, B, C, D, E, F, G, H; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint how);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfoW(IntPtr m, ref Wall w);
+        // Su quale schermo sta una finestra.
+        public static string Under(IntPtr window) { var m = window == IntPtr.Zero ? IntPtr.Zero : MonitorFromWindow(window, 0); var w = new Wall { Size = Marshal.SizeOf(typeof(Wall)) }; return m != IntPtr.Zero && GetMonitorInfoW(m, ref w) ? w.Device ?? "" : ""; }
+        // Lo schermo dove si gioca: quello visto durante l'ultima partita, altrimenti il principale.
+        public static Screen ForGame(List<Screen> all, string game) { string d = Store.Pref("schermo-di|" + game, ""); return all.FirstOrDefault(s => s.Device == d) ?? all.FirstOrDefault(s => s.Primary) ?? all.FirstOrDefault(); }
         internal static bool SameShape(string name, int hz) { Mode now; if (!Read(name, -1, out now)) return false; var x = Find(name, hz); return x.Width == now.Width && x.Height == now.Height && (now.FixedOutput == 0 ? (x.Fields & 0x20000000) == 0 : x.FixedOutput == now.FixedOutput); }
         static void Check(int rc) { if (rc != 0) throw new Friendly(rc == 1 ? "Per cambiare questo schermo Windows vuole un riavvio: non l'ho toccato." : "Lo schermo non ha accettato questa frequenza: è rimasto com'era."); }
         // In prova: non viene salvata, quindi dopo un riavvio torna comunque quella di prima.

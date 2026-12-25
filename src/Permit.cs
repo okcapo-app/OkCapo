@@ -78,7 +78,7 @@ namespace OkCapoApp
             if (!Wanted(g)) return null; var s = new Session(g, p); try { s.meter.Start(); s.eye.Start(); return s; } catch (Exception e) { Store.Log("Guardiano, misura non partita: " + e.Message); s.Dispose(); return null; }
         }
         public void Look(ICollection<int> p) { if (p.Count > 0) pids = p; if (pids.Contains(Hush.Front())) brake.Look(); }
-        public string End() { try { var r = Keep(meter, brake, eye, game, true); if (r == null) return null; var j = StutterReport.Load(game.Id); return r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori. " + (j == null ? "" : j.Title + "."); } finally { Dispose(); } }
+        public string End() { try { var r = Keep(meter, brake, eye, game, Turbo.Mine); if (r == null) return null; var j = StutterReport.Load(game.Id); return r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori. " + (j == null ? "" : j.Title + "."); } finally { Dispose(); } }
         public void Dispose() { eye.Dispose(); meter.Dispose(); }
         // Prima la partita corta spariva in silenzio: adesso resta scritto quando, e la pagina Gioca lo dice.
         static void Short(Game g, double seconds) { Store.Log("Partita troppo corta per la misura: " + g.Title + ", " + seconds.ToString("0") + " secondi buoni su 60"); Store.SetPref("corta|" + g.Id, DateTime.Now.ToString("yyyyMMddHHmm", System.Globalization.CultureInfo.InvariantCulture)); }

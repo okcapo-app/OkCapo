@@ -21,7 +21,7 @@ namespace OkCapoApp
         public Finding Go(string link, string text) { Link = link; LinkText = text; return this; }
     }
     public class Check { public string Id, Area, Title; public Func<Pc, IEnumerable<Finding>> Run; }
-    public class PlanItem { public string Title, Why, Check; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; }
+    public class PlanItem { public string Title, Why, Check; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; public Action Act; }
 
     public class ScanResult
     {
@@ -59,10 +59,10 @@ namespace OkCapoApp
             var l = new List<Check>
             {
                 One(H, "processore", "Processore", Processor), One(H, "memoria", "Memoria", Memory), One(H, "velocita-memoria", "Velocità della memoria", MemorySpeed), One(H, "canali", "Banchi di memoria", Channels),
-                C(H, "scheda", "Scheda video", Cards), One(H, "slot", "Slot della scheda video", CardSlot), One(H, "finestra-video", "Dialogo tra processore e scheda video", BigWindow), One(H, "freno-processore", "Freni del processore", CpuHeld), One(H, "velocita-vera", "Velocità vera del processore", RealSpeed), One(H, "driver-video", "Driver della scheda video", VideoDriver), One(H, "cavo-schermo", "Cavo dello schermo", ScreenCable), C(H, "schermi", "Fluidità degli schermi", Screens),
+                C(H, "scheda", "Scheda video", Cards), One(H, "slot", "Slot della scheda video", CardSlot), One(H, "finestra-video", "Dialogo tra processore e scheda video", BigWindow), One(H, "freno-processore", "Freni del processore", CpuHeld), One(H, "velocita-vera", "Velocità vera del processore", RealSpeed), One(H, "freno-piano", "Piano energetico del processore", PlanHeld), One(H, "scheda-spenta", "Scheda video spenta", Hidden), One(H, "driver-video", "Driver della scheda video", VideoDriver), One(H, "cavo-schermo", "Cavo dello schermo", ScreenCable), C(H, "schermi", "Fluidità degli schermi", Screens),
                 One(H, "disco-windows", "Disco di Windows", SystemDisk), C(H, "salute-dischi", "Salute dei dischi", DiskHealth), One(H, "spazio", "Spazio libero", Space), One(H, "batteria", "Batteria", BatteryWear), One(H, "portatile", "Corrente e modalità", LaptopReady), One(H, "temperature", "Temperature", Heat), C(H, "dispositivi", "Dispositivi collegati", DeviceTrouble),
                 One(W, "versione", "Versione di Windows", WindowsVersion), One(W, "aggiornamenti", "Aggiornamenti", Pending), One(W, "riavvio", "Riavvio in sospeso", RebootPending), One(W, "acceso", "Ultimo riavvio", Uptime), One(W, "trim", "Manutenzione del disco SSD", Trim),
-                One(W, "avvio", "Programmi all'avvio", Startup), One(W, "pulizia", "File inutili", Junk), One(W, "pesanti", "Programmi pesanti", HeavyNow), One(W, "paging", "Memoria di riserva", PageFile), One(W, "servizi", "Pezzi di Windows spenti", Services),
+                One(W, "avvio", "Programmi all'avvio", Startup), One(W, "pulizia", "File inutili", Junk), One(W, "pesanti", "Programmi pesanti", HeavyNow), One(W, "paging", "Memoria di riserva", PageFile), C(W, "trucchi", "Trucchi sbagliati", Oddities), One(W, "servizi", "Pezzi di Windows spenti", Services),
                 One(S, "antivirus", "Antivirus", Antivirus), One(S, "firewall", "Firewall", Firewall), One(S, "uac", "Conferme di Windows", Uac), One(S, "avvio-protetto", "Avvio protetto", SecureBoot), One(S, "tpm", "Chip di sicurezza", TpmChip), One(S, "integrita", "Integrità della memoria", MemoryIntegrity),
                 One(G, "spegnimenti", "Spegnimenti improvvisi", SuddenOff), One(G, "schermate-blu", "Schermate blu", BlueScreens), One(G, "blocchi-video", "Blocchi della scheda video", VideoHangs), One(G, "errori-pezzi", "Errori dei componenti", HardwareErrors), One(G, "errori-disco", "Errori dei dischi", DiskErrors), One(G, "programmi-bloccati", "Programmi che si chiudono da soli", AppCrashes),
                 One(R, "collegamento", "Collegamento a internet", Link), One(R, "wifi", "Segnale Wi-Fi", Wifi), One(R, "router", "Risposta del router", Router), One(R, "vpn", "VPN", Vpn),
@@ -108,7 +108,7 @@ namespace OkCapoApp
             foreach (var f in r.Findings.Where(f => f.Fix != null))
             {
                 Mod m = null; try { m = Catalog.Find(f.Fix); } catch (Exception) { } if (m == null) continue;
-                l.Add(new PlanItem { Title = m.Title, Why = m.Info, Check = f.Check, Mod = m, Checked = true });
+                l.Add(new PlanItem { Title = m.Title, Why = m.Info, Check = f.Check, Mod = m, Checked = f.Fix != PlanBrake.Id && f.Level != Level.Info });
             }
             try
             {
@@ -122,6 +122,12 @@ namespace OkCapoApp
                 if (five != null && !five.IsOn()) l.Add(new PlanItem { Title = five.Title, Why = five.Info, Mod = five, Checked = false });
             }
             catch (Exception) { }
+            // I giochi: quello che si puo preparare senza decidere al posto della persona. Mai con i giochi Riot, e la grafica resta una scelta sua.
+            bool calm = r.Pc.Laptop || wants.Contains("silenzio"); var played = Game.Recent().Where(g => !g.IsRiot).Take(5).ToList();
+            try { foreach (var f in GameFile.For("fivem").Where(f => f.Writes)) { var m = f.At("fps").AsMod(); if (m != null && !m.IsOn() && l.All(x => x.Mod == null || x.Mod.Id != m.Id)) l.Add(new PlanItem { Title = m.Title, Why = m.Info + (FiveM.IsRunning ? " Prima chiudi FiveM." : ""), Mod = m, Checked = !FiveM.IsRunning }); } } catch (Exception) { }
+            try { Drs.Together(() => { foreach (var g in played) try { var m = Drs.For(g); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = !calm }); } catch (Exception) { } return 0; }); } catch (Exception) { }
+            if (Force.Two) foreach (var g in played) try { var m = Force.Strong(g.Id, g.Title); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = true }); } catch (Exception) { }
+            if (!Permit.On && Profile.Gamer) l.Add(new PlanItem { Title = "Misura ogni partita da sola", Why = "Ti dice gli FPS veri e cosa li frena, senza chiedere conferma ogni volta. Dà al tuo utente un permesso di Windows: vale anche per gli altri programmi che apri tu. Si toglie quando vuoi da Mentre giochi.", Act = Permit.Give, Checked = false });
             foreach (var c in CleanTarget.All())
             {
                 CleanResult m; if (!r.Pc.Junk.TryGetValue(c.Id, out m) || m.Bytes < (c.Suggested ? 200L : 1024L) * 1048576 || !c.Suggested && !wants.Contains("spazio") || c.BusyWith != null) continue;
@@ -155,8 +161,10 @@ namespace OkCapoApp
         static Finding Channels(Pc pc)
         {
             var s = pc.Sticks; if (s.Count == 0) return Unknown("Banchi di memoria", "La scheda madre non li comunica a Windows."); if (s[0].Soldered) return Ok("Memoria saldata", "È fissata sulla scheda: va bene così.");
+            if (s.Count == 1 && pc.Cards.Count > 0 && pc.Cards.All(x => x.Integrated)) return Advice(0, "Un solo banco di memoria frena la grafica", "La tua scheda video usa la memoria del PC. Con due banchi uguali la legge molto più in fretta, e nei giochi è la spesa che si sente di più.").How("Prima di comprare controlla che ci sia uno spazio libero: in alcuni portatili la memoria è saldata, o c'è un posto solo. Lo dice la pagina del tuo modello, sul sito di chi l'ha costruito.", "Se c'è posto, prendi un banco uguale al tuo: stessa misura e stessa velocità." + (string.IsNullOrEmpty(s[0].Part) ? "" : " La sigla del tuo è " + s[0].Part.Trim() + "."), "Se non sai aprire il PC fallo fare in un negozio: ci vogliono pochi minuti.");
             if (s.Count == 1) return s[0].KindName == "DDR5" ? Info("Un solo banco di memoria", "Con due banchi uguali i giochi andrebbero un po' meglio. Non è un guasto.") : Advice(0, "Un solo banco di memoria", "Con due banchi uguali il processore legge più in fretta, e nei giochi si sente. Tienilo a mente se un giorno aggiungi memoria.");
             var keys = s.Select(x => x.Channel).ToList(); if (keys.All(k => k != null) && keys.Distinct().Count() > 1) return Ok("I banchi lavorano in coppia", "Sono messi negli spazi giusti.");
+            if (keys.All(k => k != null) && keys.Distinct().Count() == 1 && !pc.Laptop) return Advice(0, "I banchi di memoria sembrano messi dallo stesso lato", "Così il processore ne legge uno alla volta, e nei giochi si sente. Il manuale della scheda madre indica i due spazi giusti, di solito il secondo e il quarto. Si spostano a PC spento e staccato dalla corrente.");
             return Info("Non so se i banchi lavorano in coppia", "Windows non lo dice con certezza. Il manuale della scheda madre indica i due spazi giusti, di solito il secondo e il quarto.");
         }
         static IEnumerable<Finding> Cards(Pc pc)
@@ -175,16 +183,19 @@ namespace OkCapoApp
         // Resizable BAR: se il PC lo permette ed e spento, si accende nel BIOS.
         static Finding BigWindow(Pc pc)
         {
-            const string name = "Dialogo tra processore e scheda video"; var c = pc.Cards.FirstOrDefault(x => !x.Integrated && !x.Basic); if (c == null || pc.Virtual) return Info("Nessuna scheda video dedicata", "Qui Resizable BAR non serve."); return WindowSays(name, Force.Window(c.Device, c.Name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0), Force.Fits(pc.Cpu, Force.CpuId, c.Name), pc.Laptop, Safety.Uefi, c.Name);
+            const string name = "Dialogo tra processore e scheda video"; var c = pc.Cards.FirstOrDefault(x => !x.Integrated && !x.Basic); if (c == null || pc.Virtual) return Info("Nessuna scheda video dedicata", "Qui Resizable BAR non serve."); return WindowSays(name, Force.Window(c.Device, c.Name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0), Force.Fits(pc.Cpu, Force.CpuId, c.Name), pc.Laptop, Safety.Uefi, c.Name, OnlyFive(pc.Games));
         }
-        internal static Finding WindowSays(string name, long size, bool fits, bool laptop, bool uefi, string card)
+        internal static bool OnlyFive(ICollection<Game> l) { return l.Count > 0 && l.All(g => g.Id == "fivem" || (g.Title ?? "").StartsWith("Grand Theft Auto V", StringComparison.OrdinalIgnoreCase)); }
+        internal static Finding WindowSays(string name, long size, bool fits, bool laptop, bool uefi, string card, bool onlyFive = false)
         {
             if (size <= 0) return Unknown(name, "Windows non me lo dice."); if (size > 300L << 20) return Ok("Processore e scheda video si parlano al meglio", "Resizable BAR è acceso.");
             if (!fits) return Info("Resizable BAR non è acceso", "Non risulta previsto per questo processore con questa scheda video: va bene così."); if (laptop || !uefi) return Info("Resizable BAR è spento", laptop ? "Nei portatili lo decide chi li costruisce. Di solito cambia poco." : "Per accenderlo il PC dovrebbe avviarsi in modo diverso, e si rischia che non parta più: lascialo così.");
+            // Con NVIDIA vale solo per i giochi che il driver riconosce, e GTA V non e nell'elenco pubblicato: nvidia.com/en-us/geforce/news/geforce-rtx-30-series-resizable-bar-support
+            if (onlyFive && card.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0) return Info("Resizable BAR è spento", "NVIDIA lo usa solo in alcuni giochi, e GTA V non è fra quelli che ha elencato: se giochi a FiveM non serve entrare nel BIOS per questo.");
             return Advice(card.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0 ? 6 : 2, "Resizable BAR è spento", card.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) >= 0 ? "Con le schede Intel Arc conta molto: senza, i giochi vanno più piano." : "Il processore vede la memoria della scheda video un pezzetto alla volta. Accenderlo dà qualche FPS in alcuni giochi, niente in altri.").How("Nel BIOS cerca “Above 4G Decoding” e mettilo su “Enabled”.", "Poi cerca “Re-Size BAR Support” e mettilo su “Auto” o “Enabled”.", "Se non trovi queste voci lascia tutto com'è: forse serve un BIOS più nuovo, e aggiornarlo non vale il rischio solo per questo.", "Se dopo il PC non mostra niente, spegnilo e rimetti le voci come prima.").Go(Bios.Link, "Riavvia nel BIOS");
         }
         // Si misura: un processore sano, con un lavoro solo, supera sempre la sua velocita di base.
-        static Finding RealSpeed(Pc pc) { if (pc.Virtual) return Info("Velocità non misurata", "Questo è un PC virtuale."); double real = Force.Ghz(), rated = Force.Rated(); if (Force.Judge(real, rated, pc.Cpu).Length > 0) { Thread.Sleep(1500); real = Math.Max(real, Force.Ghz()); } return SpeedSays(real, rated, pc.Cpu, pc.Laptop); } // prima di dare un allarme si misura due volte
+        static Finding RealSpeed(Pc pc) { if (pc.Virtual) return Info("Velocità non misurata", "Questo è un PC virtuale."); double real = Force.Ghz(), rated = Force.Rated(); if (Force.Judge(real, rated, pc.Cpu).Length > 0) { Thread.Sleep(1500); real = Math.Max(real, Force.Ghz()); } var said = SpeedSays(real, rated, pc.Cpu, pc.Laptop); string held = said.Level == Level.Advice ? PlanBrake.Why() : null; return held == null ? said : Info(said.Title, "L'ho misurato. Il motivo è quasi certamente nel piano energetico: " + held + ". Guarda la voce “Piano energetico del processore”."); } // prima di dare un allarme si misura due volte
         internal static Finding SpeedSays(double real, double rated, string cpu, bool laptop)
         {
             string j = Force.Judge(real, rated, cpu); if (j == "?") return Unknown("Velocità vera del processore", "Non sono riuscito a misurarla."); string g = real.ToString("0.0", It), b = rated.ToString("0.0", It);
@@ -204,12 +215,21 @@ namespace OkCapoApp
         {
             var c = pc.Cards.Where(x => !x.Basic).OrderBy(x => x.Integrated).FirstOrDefault(); if (c == null) return Unknown("Driver della scheda video", "Non riesco a leggerlo."); int days = VideoDays(pc, 30).Count;
             if (days >= 2) return Advice(0, "Il driver video si è bloccato in " + days + " giorni diversi", "È successo nell'ultimo mese. Prova una versione diversa, anche una più vecchia: la più nuova non è sempre la migliore. Ora hai il " + c.Driver + ".").Go(c.Page, "Pagina ufficiale");
+            var known = Faults.For(c.Vendor, c.Name, c.Driver, pc.Win11, pc.Build, pc.Ubr, DateTime.Today); if (known != null) return Advice(3, known[0], known[1]).Go(c.Page, "Pagina ufficiale");
             if (c.Months > 24) return Info("Il driver video è vecchio", c.Say + " Per le schede di qualche anno fa può essere l'ultimo che esiste.").Go(c.Page, "Pagina ufficiale"); if (c.Months < 0) return Ok("Driver video " + c.Driver, "La data non è leggibile. Se i giochi vanno bene, tienilo.");
             return c.Months > 12 ? Info("Driver video di più di un anno fa", c.Say) : Ok("Driver video recente", c.Say.Replace("È abbastanza recente.", "Se i giochi vanno bene, tienilo."));
         }
+        // Portatile con un monitor attaccato: su molti una presa passa dalla scheda integrata e un'altra va diritta a quella potente.
+        internal static Finding Outside(Pc pc)
+        {
+            if (pc.Remote) return Unknown("Cavo dello schermo", "Stai usando il PC da lontano: da qui non si vede."); var ext = pc.Screens.Where(s => !s.Internal && !s.Unreal && s.Luid != 0).ToList(); var inside = pc.Cards.Where(c => c.Integrated && c.Luid != 0).Select(c => c.Luid).ToList();
+            var weak = ext.FirstOrDefault(s => inside.Contains(s.Luid)); if (weak == null || pc.Cards.All(c => c.Integrated)) return Ok("Cavo dello schermo", ext.Count == 0 ? "Usi lo schermo del portatile: qui non c'è niente da spostare." : "Il monitor esterno è collegato nel modo migliore.");
+            return Info(weak.Name + " passa dalla scheda video integrata", "Su alcuni portatili un'altra presa va diritta alla scheda potente, e i giochi vanno un po' meglio.").How("Guarda se il portatile ha un'altra presa per lo schermo: HDMI, USB-C o DisplayPort.", "Sposta il cavo lì e rifai il controllo.", "Se dopo è uguale, sul tuo portatile è normale: rimettilo dove ti è più comodo.");
+        }
         static Finding ScreenCable(Pc pc)
         {
-            if (pc.Laptop || !pc.KindSure || pc.AllInOne) return Ok("Cavo dello schermo", "Su questo tipo di PC lo schermo è già collegato nel modo giusto."); if (pc.Remote) return Unknown("Cavo dello schermo", "Stai usando il PC da lontano: da qui non si vede.");
+            if (pc.Laptop) return Outside(pc);
+            if (!pc.KindSure || pc.AllInOne) return Ok("Cavo dello schermo", "Su questo tipo di PC lo schermo è già collegato nel modo giusto."); if (pc.Remote) return Unknown("Cavo dello schermo", "Stai usando il PC da lontano: da qui non si vede.");
             if (pc.Cards.Count == 0 || pc.Cards.Count > 1 && pc.Cards.Any(c => c.Luid == 0)) return Unknown("Cavo dello schermo", "Windows non mi dice a quale scheda video è collegato."); var inside = pc.Cards.Where(c => c.Integrated && c.Luid != 0).Select(c => c.Luid).ToList(); if (pc.Cards.All(c => c.Integrated) || inside.Count == 0) return Ok("Cavo dello schermo", "C'è una sola scheda video: il cavo è per forza nel posto giusto.");
             var wrong = pc.Screens.Where(s => !s.Internal && !s.Unreal && inside.Contains(s.Luid)).ToList(); if (wrong.Count == 0) return Ok("Cavo dello schermo", "Gli schermi sono collegati alla scheda video, com'è giusto.");
             return Advice(wrong.Any(s => s.Primary) ? 8 : 2, wrong[0].Name + " sembra collegato alla scheda madre", "Così i giochi rischiano di non usare la scheda video. Se non l'hai fatto apposta, sposta il cavo.").How("Spegni il PC.", "Guarda dietro: il cavo dello schermo ora entra vicino alle prese USB.", "Spostalo nelle prese più in basso, messe in orizzontale: sono quelle della scheda video.", "Riaccendi e rifai il controllo.");
@@ -220,10 +240,21 @@ namespace OkCapoApp
             foreach (var s in pc.Screens)
             {
                 string size = s.Width + "×" + s.Height + (s.LinkName.Length > 0 ? ", " + s.LinkName : "") + ".";
-                if (!s.Slow) yield return Ok(s.Name + " a " + s.Hz + " Hz", "È il massimo che offre a questa risoluzione. " + size);
-                else if (pc.Battery && s.Internal) yield return Info(s.Name + " va a " + s.Hz + " Hz, può arrivare a " + s.Best, "Sui portatili Windows a volte lo abbassa per far durare la batteria.").Go("ms-settings:display", "Apri Schermo");
-                else yield return Advice(6, s.Name + " va a " + s.Hz + " Hz, può arrivare a " + s.Best, "I movimenti diventano più fluidi, si vede subito. La tua risoluzione resta com'è. Prima si prova per 15 secondi: se non va, torna da solo com'era.").Do("schermo|" + s.Key, "Prova");
+                string now = Displays.Nice(s.Hz) + " Hz", more = s.Name + " va a " + now + ", può arrivare a " + Displays.Nice(s.Best);
+                if (!s.Slow) yield return Ok(s.Name + " a " + now, "È il massimo che offre a questa risoluzione. " + size);
+                else if (s.Internal && Juice.State == 1) yield return Info(more, "Adesso il portatile sta risparmiando batteria. Attacca il caricatore e rifai il controllo: se resta così, da qui lo alzi con un tasto.").Go("ms-settings:display", "Apri Schermo");
+                else yield return Advice(6, more, "I movimenti diventano più fluidi, si vede subito. La tua risoluzione resta com'è. Prima si prova per 15 secondi: se non va, torna da solo com'era.").Do("schermo|" + s.Key, "Prova");
             }
+            var five = FiveMRate(pc.Screens); if (five != null) yield return Advice(5, five[0], five[1]);
+        }
+        // FiveM a schermo intero ha una sua frequenza, e puo restare a 60 anche su uno schermo veloce. Si dice e basta: la risoluzione non si tocca mai.
+        static string[] FiveMRate(List<Screen> all)
+        {
+            try { int w, h, hz; if (all.Count == 0 || !FiveM.Whole(out w, out h, out hz)) return null; return RateSay(hz, Displays.BestAt(Displays.ForGame(all, "fivem").Device, w, h)); } catch (Exception) { return null; }
+        }
+        internal static string[] RateSay(int hz, int best)
+        {
+            if (hz <= 0 || best - hz <= 5) return null; return new[] { "FiveM a schermo intero va a " + Displays.Nice(hz) + " Hz, può arrivare a " + Displays.Nice(best), "Con la risoluzione che usi tu lo schermo ci arriva. Dentro FiveM apri Impostazioni, Grafica, Frequenza di aggiornamento e scegli la più alta. La risoluzione lasciala com'è." };
         }
         static Finding SystemDisk(Pc pc)
         {
@@ -346,12 +377,14 @@ namespace OkCapoApp
             if (cpu.Count > 0) return Info("Adesso lavora tanto: " + nice(cpu[0].Name), string.Join(", ", cpu.Select(p => nice(p.Name) + " usa il " + p.Cpu.ToString("0", It) + "% del processore").ToArray()) + ". Se lo conosci e non ti serve, chiudilo prima di giocare.").Go("pagina:mentre", "Vai a Mentre giochi");
             if (ram.Count > 0) return Info("Occupa molta memoria: " + nice(ram[0].Name), string.Join(", ", ram.Select(p => nice(p.Name) + " ne usa " + Gb(p.Ram)).ToArray()) + ".").Go("pagina:mentre", "Vai a Mentre giochi"); return Ok("Nessun programma esagera", "Ho guardato chi usa processore e memoria in questo momento.");
         }
+        // Prima di ridare a Windows la memoria di riserva serve spazio sul suo disco.
+        static bool RoomFor(Pc pc) { try { return new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).AvailableFreeSpace > Math.Max(10L, pc.RamGb) << 30; } catch (Exception) { return false; } }
         static Finding PageFile(Pc pc)
         {
             var c = Wmi.Ask(@"\\.\root\cimv2", "SELECT AutomaticManagedPagefile FROM Win32_ComputerSystem", 8).FirstOrDefault(); if (c == null) return Unknown("Memoria di riserva", "Windows non lo dice."); if (c.Str("AutomaticManagedPagefile") == "True") return Ok("Memoria di riserva", "La gestisce Windows, com'è giusto.");
             var p = Wmi.Ask(@"\\.\root\cimv2", "SELECT AllocatedBaseSize FROM Win32_PageFileUsage", 8); var max = Wmi.Ask(@"\\.\root\cimv2", "SELECT MaximumSize FROM Win32_PageFileSetting", 8); if (p.Count > 0 && (p.Sum(x => x.Num("AllocatedBaseSize")) >= 2048 || max.Any(x => x.Num("MaximumSize") == 0) || max.Sum(x => x.Num("MaximumSize")) >= 2048)) return Info("Memoria di riserva impostata a mano", "Se l'hai scelto tu va bene. Se i giochi si chiudono da soli, rimettila automatica.");
             var steps = new[] { "Premi Start, scrivi “prestazioni” e apri “Modifica l'aspetto e le prestazioni di Windows”.", "Scheda Avanzate, poi Cambia nella parte Memoria virtuale.", "Metti la spunta su “Gestisci automaticamente”, premi OK e riavvia." };
-            return (pc.RamGb <= 16 ? Advice(4, "La memoria di riserva è spenta o minuscola", "Quando la memoria finisce, giochi e programmi si chiudono di colpo. Conviene lasciarla gestire a Windows.") : Info("La memoria di riserva è spenta o minuscola", "Con tanta memoria di solito basta. Se qualcosa si chiude da solo, rimettila automatica.")).How(steps);
+            return (pc.RamGb <= 16 ? Advice(4, "La memoria di riserva è spenta o minuscola", "Quando la memoria finisce, giochi e programmi si chiudono di colpo. Conviene lasciarla gestire a Windows.") : Info("La memoria di riserva è spenta o minuscola", "Con tanta memoria di solito basta. Se qualcosa si chiude da solo, rimettila automatica.")).How(steps).Do(RoomFor(pc) ? Reserve.Id : null, "Rimettila automatica");
         }
         static Finding Services(Pc pc)
         {
@@ -450,11 +483,18 @@ namespace OkCapoApp
 
         // ---- giochi ----------------------------------------------------------------------------------------
         static Finding GamesFound(Pc pc) { var g = pc.Games; return g.Count == 0 ? Ok("Nessun gioco trovato", "Se ne hai uno che non vedo, aggiungilo nella pagina Gioca.") : Ok(g.Count == 1 ? "Un gioco installato" : g.Count + " giochi installati", string.Join(", ", g.Take(6).Select(x => x.Title).ToArray()) + (g.Count > 6 ? " e altri." : ".")); }
+        // FiveM tiene li i file dei server: con pochi GB liberi li cancella e li riscarica, e il gioco si ferma.
+        internal static string RoomSay(long free) { return free < 0 || free >= 15L << 30 ? null : "Restano " + Math.Max(0, free >> 30) + " GB liberi. FiveM salva lì i file dei server: tienine liberi almeno 15, in Libera spazio trovi cosa togliere."; }
+        static string Room_(string folder) { try { return RoomSay(new DriveInfo(folder.Substring(0, 1)).AvailableFreeSpace); } catch (Exception) { return null; } }
         static Finding GameDisks(Pc pc)
         {
             var slow = new List<string>(); bool blind = false; var seen = new Dictionary<string, bool>(); foreach (var g in pc.Games.Where(g => !string.IsNullOrEmpty(g.Folder) && g.Folder.Length > 2 && g.Folder[1] == ':'))
             { string d = g.Folder.Substring(0, 2).ToUpperInvariant(); bool s; if (!seen.TryGetValue(d, out s)) { int n = Disk.NumberOf(d); var x = pc.Disks.FirstOrDefault(y => y.Number == n); seen[d] = s = x != null && x.Ssd == false; if (x == null || x.Ssd == null) blind = true; } if (s) slow.Add(g.Title); }
-            if (pc.Games.Count == 0) return Ok("Dove stanno i giochi", "Non ci sono giochi da controllare."); if (slow.Count == 0 && blind) return Unknown("Dove stanno i giochi", "Di almeno un disco Windows non dice se è veloce o lento."); return slow.Count == 0 ? Ok("I giochi sono su dischi veloci", "Per i caricamenti è la cosa che conta di più.") : Info(N(slow.Count, "gioco è", "giochi sono") + " su un disco lento", string.Join(", ", slow.Take(5).ToArray()) + (slow.Count > 5 ? " e altri" : "") + ". Se hai posto su un SSD, spostarli accorcia i caricamenti.");
+            if (pc.Games.Count == 0) return Ok("Dove stanno i giochi", "Non ci sono giochi da controllare.");
+            // FiveM usa i file di GTA V, che possono stare su un altro disco: conta quello.
+            string gta = pc.Games.Any(g => g.Id == "fivem") ? FiveM.Gta : null, tight = pc.Games.Any(g => g.Id == "fivem") ? Room_(Path.GetDirectoryName(FiveM.Exe)) : null;
+            if (gta != null) { var x = pc.Disks.FirstOrDefault(y => y.Number == Disk.NumberOf(gta.Substring(0, 2))); if (x != null && x.Ssd == false) return Advice(4, "GTA V sta su un disco lento", "FiveM legge da lì strade e palazzi mentre giochi: su un disco lento compaiono in ritardo e il gioco può scattare. Se hai posto su un SSD, sposta lì GTA V dal programma con cui l'hai installato, poi apri FiveM: se non lo trova ti chiede dov'è."); }
+            if (tight != null) return Advice(3, "Poco posto sul disco di FiveM", tight); if (slow.Count == 0 && blind) return Unknown("Dove stanno i giochi", "Di almeno un disco Windows non dice se è veloce o lento."); return slow.Count == 0 ? Ok("I giochi sono su dischi veloci", "Per i caricamenti è la cosa che conta di più.") : Info(N(slow.Count, "gioco è", "giochi sono") + " su un disco lento", string.Join(", ", slow.Take(5).ToArray()) + (slow.Count > 5 ? " e altri" : "") + ". Se hai posto su un SSD, spostarli accorcia i caricamenti.");
         }
 
         // Una voce del catalogo: proposta solo se per questo PC e per queste risposte ha senso. I gusti non tolgono punti.

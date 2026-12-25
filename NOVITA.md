@@ -1,5 +1,24 @@
 # Novità di OkCapo
 
+## 4.5
+
+Fa di più da sola, e quando trova un guaio ti dà il rimedio.
+
+- **"Fai tutto tu" è completo.** Adesso prepara anche FiveM, la scheda video NVIDIA per i tuoi giochi e, sui PC con due schede, quella giusta. Alla fine vedi i numeri prima e dopo. La grafica dei giochi resta una scelta tua.
+- **Lo schermo strecciato non si tocca.** OkCapo non cambia mai la risoluzione, né quella di Windows né quella di FiveM. Se FiveM a schermo intero è fermo a pochi Hz te lo dice, con la risoluzione che usi tu.
+- **Un rimedio per ogni guaio.** Dopo la partita, dove si può, accanto al problema c'è un pulsante: quali programmi chiudere, togliere un freno al processore, abbassare le texture di FiveM di un solo gradino.
+- **Freni nascosti.** Trova e toglie i limiti al processore nel piano energetico. Riconosce le opzioni di avvio sbagliate messe da certe guide, la scheda video potente rimasta spenta e i driver con guasti scritti da chi li fa.
+- **Il diario del PC.** Se dopo un aggiornamento la memoria torna lenta o Resizable BAR si spegne, te ne accorgi: OkCapo lo controlla due volte e poi te lo dice. Resta tutto sul tuo PC.
+- **Chi occupava la linea.** Se in partita la rete ha avuto problemi, vedi quali programmi del tuo PC avevano usato internet in quell'ora. In "Rete e Wi-Fi" puoi provare quanto sale il ritardo quando qualcuno scarica.
+- **Portatili.** Ti avvisa se il caricatore non bastava, se il monitor passa dalla scheda più debole e, con la corrente attaccata, può alzare gli Hz dello schermo.
+
+Sistemato anche:
+
+- Consigli corretti su V-Sync con G-SYNC, mouse molto veloci in FiveM e Resizable BAR: se giochi solo a FiveM con NVIDIA non ti mando più nel BIOS per quello.
+- Il controllo dello spazio guarda anche il disco dove sta GTA V.
+- Puoi spegnere la finestra dei "tasti permanenti" che esce premendo tante volte Maiusc.
+- OkCapo riconosce più programmi per le dirette, il microfono e le voci degli amici, e non li rallenta.
+
 ## 4.4
 
 Quando qualcosa va storto, ti dice cosa è stato.

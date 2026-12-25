@@ -93,6 +93,7 @@ COSA NON FA
   password o dati del PC. Se la lasci vuota funziona tutto lo stesso, e puoi cambiare idea nelle
   Impostazioni: quello che era stato mandato viene cancellato.
 - La prova della rete parte solo se la premi tu, e la rete durante la partita solo se la accendi.
+- "Il ritardo sale se qualcuno scarica?" scarica fino a 100 MB da Cloudflare, solo se premi tu.
 - Non spegne protezioni, non cancella foto o documenti, non chiede password di altri siti.
 - Non promette miracoli: se un PC è già a posto, te lo dice.
 

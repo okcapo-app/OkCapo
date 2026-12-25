@@ -67,23 +67,25 @@ namespace OkCapoApp
     // Il gioco, chi l'ha avviato, i programmi che stanno suonando, quelli di mouse, cuffie, scheda video e antitrucchi non si toccano mai.
     public static class Hush
     {
-        static readonly Regex Keep = new Regex("^(OkCapo|obs|streamlabs|medal|xsplit|action|nv|amd|radeon|rtss|msiafterburner|fancontrol|icue|corsair|razer|rz|lghub|lcore|logi|steelseries|wooting|hyperx|ngenuity|asus|armoury|rog|msi|gigabyte|alienware|lenovo|omen|" +
+        static readonly Regex Keep = new Regex("^(OkCapo|obs|streamlabs|tiktok|overwolf|outplayed|krisp|voicemod|discord|twitch|kick|prism|vtube|touchportal|streamdeck|elgato|medal|xsplit|action|nv|amd|radeon|rtss|msiafterburner|fancontrol|icue|corsair|razer|rz|lghub|lcore|logi|steelseries|wooting|hyperx|ngenuity|asus|armoury|rog|msi|gigabyte|alienware|lenovo|omen|" +
             "voicemeeter|vban|vbcable|equalizer|sonar|nahimic|realtek|rtk|dolby|dts|ds4|rewasd|joytokey|x360ce|autohotkey|vr|oculus|virtualdesktop|vgc|vgtray|vanguard|easyanticheat|beservice|battleye|faceit|esea|msmpeng|mpcmd|defender|securityhealth|smartscreen|gameinput|avast|avg|bdagent|mcafee|norton|kaspersky|avp|eset|egui|malwarebytes|mbam|sophos|" +
             "parsec|sunshine|moonlight|teamviewer|anydesk|rustdesk)", RegexOptions.IgnoreCase);
-        static readonly Dictionary<int, DateTime> eased = new Dictionary<int, DateTime>(); static bool active;
+        static readonly Dictionary<int, DateTime> eased = new Dictionary<int, DateTime>(), refused = new Dictionary<int, DateTime>(); static bool active; // refused = Windows non li lascia zittire: non si riprova, e il disco resta fermo
         static string FilePath { get { return Path.Combine(Store.Dir, "efficienza.txt"); } }
         public static int Count { get { lock (eased) return eased.Count; } }
         public static Func<string, bool> May = n => true; // le prove lo restringono ai programmi finti
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+        public static IntPtr Window { get { return GetForegroundWindow(); } }
         static int Ahead() { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
         public static Func<int> Front = Ahead; // la finestra davanti; le prove ne mettono una finta
 
         public static bool Keeps(string name) { return Keep.IsMatch(name ?? "") || Watched.Program(name); }
         // Chi si puo mettere in silenzio adesso. Tutto quello che non si capisce resta com'e.
-        public static List<Process> Targets(ICollection<int> game)
+        public static List<Process> Targets(ICollection<int> game) { return Targets(game, Sound.Active()); }
+        static List<Process> Targets(ICollection<int> game, ICollection<int> loud)
         {
-            var l = new List<Process>(); var loud = Sound.Active(); if (loud == null) return l; var all = Process.GetProcesses(); int session; using (var me = Process.GetCurrentProcess()) session = me.SessionId;
+            var l = new List<Process>(); if (loud == null) return l; var all = Process.GetProcesses(); int session; using (var me = Process.GetCurrentProcess()) session = me.SessionId;
             var parents = Native.Parents(); var stay = new HashSet<int>(game); foreach (var g in game) { int up = g; for (int i = 0; i < 12 && parents.TryGetValue(up, out up) && up > 4; i++) stay.Add(up); } // chi ha avviato il gioco
             var family = new HashSet<int>(game); for (bool more = true; more;) { more = false; foreach (var x in parents) if (family.Contains(x.Value)) more |= family.Add(x.Key); } stay.UnionWith(family); // e chi e nato dal gioco
             stay.Add(Front()); var names = new HashSet<string>(all.Where(p => loud.Contains(p.Id) || stay.Contains(p.Id)).Select(p => p.ProcessName), StringComparer.OrdinalIgnoreCase);
@@ -100,9 +102,11 @@ namespace OkCapoApp
         public static int Refresh(ICollection<int> game) { lock (eased) return active ? Sweep(game) : 0; }
         static int Sweep(ICollection<int> game)
         {
-            int n = 0; foreach (var p in Targets(game)) using (p) try { var born = p.StartTime; if (Efficiency.Set(p.Id, true)) { eased[p.Id] = born; n++; Cores.Corral(p.Id); } } catch (Exception) { }
+            // Prima si scrive chi si sta per zittire, poi lo si zittisce: se il PC si spegne in mezzo, alla riaccensione si sa chi rimettere normale.
+            int n = 0; var loud = Sound.Active(); var now = Targets(game, loud); var fresh = new List<Process>(); foreach (var p in now) try { var born = p.StartTime; DateTime no; if (refused.TryGetValue(p.Id, out no) && no == born) continue; eased[p.Id] = born; fresh.Add(p); } catch (Exception) { } if (fresh.Count > 0) Remember();
+            foreach (var p in fresh) { bool ok = false; try { ok = Efficiency.Set(p.Id, true); if (ok) { n++; Cores.Corral(p.Id); } } catch (Exception) { } if (!ok) { refused[p.Id] = eased[p.Id]; eased.Remove(p.Id); } } foreach (var p in now) p.Dispose();
             // Chi nel frattempo ha cominciato a suonare o e passato davanti torna normale subito.
-            var loud = eased.Count == 0 ? null : Sound.Active(); int front = Front(); if (loud != null) foreach (var id in eased.Keys.Where(k => loud.Contains(k) || k == front).ToList()) Free(id);
+            int front = Front(); if (loud != null) foreach (var id in eased.Keys.Where(k => loud.Contains(k) || k == front).ToList()) Free(id);
             Remember(); return n;
         }
         static bool Free(int id)
@@ -179,7 +183,8 @@ namespace OkCapoApp
         public void Look() { int j = Juice.State; lock (card) low.Add(j); var g = Gpu.Now(); if (g == null) return; lock (card) { card.Add(g.Percent); if (g.Temp > 0) heat.Add(g.Temp); } int m, h; Gpu.Strain(out m, out h); lock (card) { if (m >= 0) full.Add(m); if (h >= 0) hot.Add(h); if (Gpu.Tight >= 0) tight.Add(Gpu.Tight); } }
         public int Tight { get { lock (card) return tight.Count < 5 ? 0 : (int)Math.Round(tight.Average() * 100); } } // per quanto tempo, su cento, era ferma al limite di corrente
         // Due guai che si riconoscono da soli: memoria video piena e scheda che rallenta per il caldo. Contano solo se durano.
-        public string Trouble { get { lock (card) { if (low.Count >= 5 && low.Count(x => x == 1) > low.Count / 2) return "corrente"; if (low.Count >= 5 && low.Count(x => x == 2) > low.Count / 2) return "risparmio"; if (hot.Count >= 5 && hot.Average() > 0.3) return "caldo"; return full.Count >= 5 && full.OrderBy(x => x).ElementAt(full.Count / 2) >= 95 ? "memoria" : ""; } } }
+        internal const int Warm = 80; // sotto questi gradi una scheda che frena non lo fa per il caldo: sui portatili puo essere solo la corrente divisa con il processore
+        public string Trouble { get { lock (card) { if (low.Count >= 5 && low.Count(x => x == 1) > low.Count / 2) return "corrente"; if (low.Count >= 5 && low.Count(x => x == 2) > low.Count / 2) return "risparmio"; if (hot.Count >= 5 && hot.Average() > 0.3 && (heat.Count == 0 || heat.Max() >= Warm)) return "caldo"; return full.Count >= 5 && full.OrderBy(x => x).ElementAt(full.Count / 2) >= 95 ? "memoria" : ""; } } }
         public static string TroubleTitle(string t) { return t == "corrente" ? "Hai giocato a batteria" : t == "risparmio" ? "Il risparmio energia era acceso" : t == "caldo" ? "La scheda video rallenta per il caldo" : t == "freno-processore" ? "Il processore era tenuto a freno" : t == "ram" ? "La memoria del PC era quasi finita" : "La memoria della scheda video è piena"; }
         public static string TroubleAdvice(string t) { return t == "corrente" ? Juice.Why(1) : t == "risparmio" ? Juice.Why(2) : t == "freno-processore" ? "Windows gli ha tolto velocità mentre giocavi. Di solito è il caldo; sui portatili anche la batteria o un caricatore debole. Pulisci ventole e prese d'aria, e gioca con la corrente attaccata." : t == "ram" ? "Quando finisce, Windows usa il disco e il gioco scatta. Chiudi il browser e i programmi che ne occupano di più prima di giocare." : t == "caldo" ? "Si frena da sola per proteggersi. Togli la polvere da ventole e prese d'aria e lascia spazio attorno al PC: è il modo più sicuro di recuperare FPS." : "Quando è piena il gioco va a scatti. Nel gioco abbassa le texture di un livello: spesso è l'unica cosa che serve."; }
         public int Card { get { lock (card) return card.Count == 0 ? -1 : card.OrderBy(x => x).ElementAt(card.Count / 2); } }

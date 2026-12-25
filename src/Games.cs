@@ -177,12 +177,14 @@ namespace OkCapoApp
         }
         public static HashSet<int> PidsOf(string kind)
         {
-            var l = new HashSet<int>(); var java = new HashSet<int>(); Func<string, string, bool> starts = (n, x) => n.StartsWith(x, StringComparison.OrdinalIgnoreCase);
+            var l = new HashSet<int>(); var java = new HashSet<int>(); int gta = 0; Func<string, string, bool> starts = (n, x) => n.StartsWith(x, StringComparison.OrdinalIgnoreCase);
             foreach (var p in Process.GetProcesses()) using (p)
                 {
                     if (p.SessionId != Here) continue; string n = p.ProcessName; if (kind == "minecraft" && (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase))) java.Add(p.Id); if (kind == "java" && (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase)) && Native.Windows(new[] { p.Id }).Count > 0) l.Add(p.Id);
+                    if (kind == "fivem" && n.Equals("GTA5_Enhanced", StringComparison.OrdinalIgnoreCase)) gta = p.Id;
                     if (kind == "fivem" && starts(n, "FiveM") || kind == "roblox" && starts(n, "RobloxPlayer") || kind == "minecraft" && starts(n, "Minecraft.Windows") || kind == "fortnite" && starts(n, "FortniteClient") || kind == "rocketleague" && starts(n, "RocketLeague") || kind == "cs2" && n.Equals("cs2", StringComparison.OrdinalIgnoreCase)) l.Add(p.Id); // Roblox Studio non e il gioco
                 }
+            if (gta > 0 && l.Count > 0) { var up = Native.Parents(); int a = gta; for (int i = 0; i < 8 && up.TryGetValue(a, out a) && a > 4; i++) if (l.Contains(a)) { l.Add(gta); FiveM.Met(); break; } } // GTA V Enhanced vale solo se l'ha aperto FiveM: la storia normale e un altro gioco
             foreach (var id in java) if (Native.Windows(new[] { id }).Any(w => Native.TitleOf(w).IndexOf("Minecraft", StringComparison.OrdinalIgnoreCase) >= 0)) l.Add(id); // Java serve anche ad altro: conta il titolo della finestra
             return l;
         }
@@ -340,6 +342,16 @@ namespace OkCapoApp
         public static string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiveM", "FiveM.exe");
         public static string Crashes { get { return Path.Combine(Path.GetDirectoryName(Exe), "FiveM.app", "crashes"); } }
         public const string Id = "fivem-grafica";
+        // La cartella di GTA V che usa FiveM, scritta da FiveM stesso. null = non c'e, o non si legge.
+        public static string Gta { get { try { foreach (var l in File.ReadAllLines(Path.Combine(Path.GetDirectoryName(Exe), "FiveM.app", "CitizenFX.ini"))) if (l.StartsWith("IVPath=", StringComparison.OrdinalIgnoreCase)) { string p = l.Substring(7).Trim(); return p.Length > 3 && p[1] == ':' && Directory.Exists(p) ? p : null; } } catch (Exception) { } return null; } }
+        // Le mod messe dalla persona: solo quante e quanto pesano, mai i nomi.
+        public static int Mods(out long size)
+        {
+            int n = 0; size = 0; foreach (var d in new[] { "mods", "plugins" }) try { var dir = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(Exe), "FiveM.app", d)); if (dir.Exists) foreach (var f in dir.GetFiles("*", SearchOption.AllDirectories).Take(5000)) { n++; size += f.Length; } } catch (Exception) { } return n;
+        }
+        // Vero se FiveM e partito con GTA V Enhanced, la versione nuova ancora in prova.
+        public static bool Enhanced { get { return Store.Pref("fivem-enhanced", "") == DateTime.Now.ToString("yyyyMM", CultureInfo.InvariantCulture); } }
+        internal static void Met() { if (!Enhanced) Store.SetPref("fivem-enhanced", DateTime.Now.ToString("yyyyMM", CultureInfo.InvariantCulture)); }
         static readonly Encoding Bytes = Encoding.GetEncoding(28591); // un byte = un carattere: il resto del file resta identico
 
         public static readonly Dictionary<string, string> Low = new Dictionary<string, string>
@@ -396,6 +408,18 @@ namespace OkCapoApp
                 Info = "Porta al minimo ombre, riflessi, texture, erba e traffico e spegne il V-Sync. Di solito il gioco è più fluido, ma è più brutto e l'immagine può strapparsi.",
                 Before = () => { if (IsRunning) throw new Friendly("Prima chiudi FiveM: mentre è aperto riscrive le sue impostazioni."); if (Locked) throw new Friendly("Il file delle impostazioni di FiveM è bloccato in sola lettura: l'hai deciso tu o un altro programma, quindi non lo tocco."); }
             };
+        }
+        // FiveM a schermo intero, con la risoluzione e gli Hz scritti nel suo file. In finestra comanda Windows.
+        public static bool Whole(out int width, out int height, out int hz)
+        {
+            width = height = hz = 0; double r; if (!HasSettings || Read("Windowed") != "0" || !int.TryParse(Read("ScreenWidth"), out width) || !int.TryParse(Read("ScreenHeight"), out height)) return false;
+            if (!double.TryParse(Read("RefreshRate"), NumberStyles.Float, CultureInfo.InvariantCulture, out r) || r < 20 || r > 1000) return false; hz = (int)Math.Round(r); return true;
+        }
+        // Solo le texture, un gradino piu giu: serve quando la memoria della scheda video e piena. null = sono gia al minimo, o il file non si legge. Usa le stesse voci di "Grafica di FiveM", cosi si annulla dallo stesso posto.
+        public static Mod Lighter()
+        {
+            const string key = "TextureQuality"; int n; if (!HasSettings || !int.TryParse(Read(key), out n) || n < 1 || n > 5) return null; string want = (n - 1).ToString(CultureInfo.InvariantCulture); var all = Graphics(); if (all == null) return null; var s = all.Slots.FirstOrDefault(x => x.Id == key); if (s == null) return null;
+            s.On = want; s.Is = v => { int x; return int.TryParse(v as string, out x) && x < n; }; return new Mod { Id = Id, Group = "FiveM", Title = "Texture di FiveM un gradino più basse", Info = all.Info, Before = all.Before, Slots = new[] { s } };
         }
         public static string Screen()
         {

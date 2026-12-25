@@ -50,11 +50,17 @@ namespace OkCapoApp
             new[] { "GrassQuality", "erba", "0", "1", "2" }, new[] { "MSAA", "bordi levigati (MSAA)", "0", "0", "0" }, new[] { "ShadowQuality", "ombre", "0", "1", "2" }, new[] { "ReflectionQuality", "riflessi", "0", "1", "2" }, new[] { "PostFX", "effetti", "0", "1", "2" }, new[] { "SSAO", "ombre morbide", "0", "1", "2" },
             new[] { "TextureQuality", "texture", "0", "1", "2" }, new[] { "ShaderQuality", "materiali", "0", "1", "2" }, new[] { "ParticleQuality", "particelle", "0", "1", "2" }, new[] { "WaterQuality", "acqua", "0", "1", "2" }, new[] { "Tessellation", "tassellatura", "0", "0", "2" }, new[] { "AnisotropicFiltering", "nitidezza da lontano", "0", "8", "16" }, new[] { "FXAA_Enabled", "bordi levigati leggeri (FXAA)", "false", "true", "true" }, new[] { "VSync", "V-Sync", "0", "0", "0" }
         };
+        // Quanto si sente ogni voce, dalla guida di NVIDIA a GTA V. Dove la guida non si sbilancia non diciamo niente.
+        internal static readonly Dictionary<string, string> Weight = new Dictionary<string, string>
+        {
+            { "GrassQuality", ": è la voce più pesante di tutte" }, { "MSAA", ": molto" }, { "MaxLodScale", ": molto" }, { "LodScale", ": dipende da dove sei" }, { "CityDensity", ": abbastanza, soprattutto in città" }, { "ShadowQuality", ": abbastanza" }, { "ReflectionQuality", ": dipende da dove sei" },
+            { "TextureQuality", ", e finché basta non toglie FPS" }, { "WaterQuality", ": quasi niente" }, { "Tessellation", ": poco" }, { "SSAO", ": poco" }
+        };
         static string At(string key, string level) { var r = Table.FirstOrDefault(x => x[0] == key); string low; Low.TryGetValue(key, out low); return r == null || level == "fps" ? low : level == "medio" ? r[3] : r[4]; }
         public static List<Tune> Tunes(string level)
         {
             var l = new List<Tune>(); if (!HasSettings) return l;
-            foreach (var x in Table) { var now = Read(x[0]); if (now == null || !Regex.IsMatch(now, @"^[\w\.\-]{1,24}$")) continue; var best = At(x[0], level); l.Add(Tune.Of(x[0], x[1], now, best, Equal(now, best))); } return l;
+            foreach (var x in Table) { var now = Read(x[0]); if (now == null || !Regex.IsMatch(now, @"^[\w\.\-]{1,24}$")) continue; var best = At(x[0], level); var t = Tune.Of(x[0], x[1], now, best, Equal(now, best)); string w; if (Weight.TryGetValue(x[0], out w)) t.Why += w; l.Add(t); } return l;
         }
         // Applica un livello. Passando a una grafica piu bella tornano prima i valori di partenza, cosi non resta al minimo qualche voce che non si vede nella pagina.
         public static void Apply(string level)

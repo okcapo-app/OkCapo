@@ -83,8 +83,8 @@ namespace OkCapoApp
         static DateTime Boot { get { return DateTime.UtcNow - Pc.Uptime; } }
         public static void Remember()
         {
-            int now = 0; try { now = Speed(); } catch (Exception) { }
-            Store.SetPref("bios-prima", now.ToString(CultureInfo.InvariantCulture) + "|" + Boot.Ticks.ToString(CultureInfo.InvariantCulture));
+            int now = 0; try { now = Speed(); } catch (Exception) { } long wide = Wide(); string aims = ""; try { if (Slow()) aims += "m"; } catch (Exception) { } if (wide > 0 && wide <= Open_ && WorthBar()) aims += "r";
+            Store.SetPref("bios-prima", now.ToString(CultureInfo.InvariantCulture) + "|" + Boot.Ticks.ToString(CultureInfo.InvariantCulture) + "|" + wide.ToString(CultureInfo.InvariantCulture) + "|" + aims);
             string me = "\"" + typeof(Bios).Assembly.Location + "\""; if (me.Length > 260) return;
             try { using (var r = Reg.Root("HKCU")) using (var k = r.CreateSubKey(Once)) k.SetValue(OnceName, me); } catch (Exception e) { Store.Log("ERRORE riapertura dopo il BIOS: " + e.Message); }
         }
@@ -93,13 +93,34 @@ namespace OkCapoApp
             Store.SetPref("bios-prima", null);
             try { using (var r = Reg.Root("HKCU")) using (var k = r.OpenSubKey(Once, true)) if (k != null) k.DeleteValue(OnceName, false); } catch (Exception) { }
         }
-        public class Trip { public int Before, After; }
+        const long Open_ = 300L << 20; // oltre questa misura la finestra della scheda video e aperta: Resizable BAR acceso
+        // Quanta memoria della scheda video vede il processore. 0 = non si sa.
+        internal static Func<long> Wide = () => { try { var c = Gpu.Cards().FirstOrDefault(x => !x.Integrated && !x.Basic); return c == null || !Force.Fits(Convert.ToString(Reg.Get("HKLM", @"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")), Force.CpuId, c.Name) ? 0 : Force.Window(c.Device, c.Name.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0); } catch (Exception) { return 0; } };
+        // Accendere Resizable BAR qui servirebbe? Le stesse eccezioni del controllo: portatili, avvio vecchio, chi gioca solo a FiveM con NVIDIA.
+        internal static bool WorthBar() { try { var c = Gpu.Cards().FirstOrDefault(x => !x.Integrated && !x.Basic); return c != null && Scanner.WindowSays("", 256L << 20, true, new Pc().Laptop, Safety.Uefi, c.Name, Scanner.OnlyFive(Game.Recent())).Level == Level.Advice; } catch (Exception) { return false; } }
+        // La memoria va sotto la velocita scritta sulla confezione?
+        static bool Slow() { var s = Stick.All().Where(x => x.Now > 0).ToList(); return s.Count > 0 && s.All(x => x.Rated > 0) && s.Min(x => x.Now) < s.Min(x => x.Rated) * 0.96; }
+        // Aims: cosa c'era da sistemare prima, "m" memoria e "r" Resizable BAR. null = scritto da un OkCapo piu vecchio, che guardava solo la memoria.
+        public class Trip
+        {
+            public int Before, After; public long WideBefore, WideAfter; public string Aims;
+            public bool Faster { get { return After > Before * 1.04 && Before > 0; } } public bool Opened { get { return WideBefore > 0 && WideBefore <= Open_ && WideAfter > Open_; } }
+            public bool Left(char c) { return Aims != null && Aims.IndexOf(c) >= 0 && (c == 'm' ? !Faster : !Opened && WideAfter > 0); }
+            // Titolo e spiegazione. null = non c'era niente da sistemare: chi e entrato nel BIOS per altro non viene disturbato.
+            public string[] Say()
+            {
+                const string back = " Se avevi cambiato la voce, forse il PC non l'ha accettata ed è tornato da solo ai valori di prima: non si è rotto niente.";
+                if (Faster) return new[] { "La memoria va più veloce", "È passata da " + Before + " a " + After + "." + (Opened ? " Anche Resizable BAR adesso è acceso." : "") + " Adesso conviene metterla alla prova: ci vogliono cinque minuti e puoi restare al PC." + (Left('r') ? " Se va tutto bene, in un secondo giro puoi accendere Resizable BAR: una cosa per volta." : "") };
+                if (Opened) return new[] { "Resizable BAR adesso è acceso", "Processore e scheda video si parlano al meglio. In alcuni giochi dà qualche FPS, in altri non cambia niente." + (Left('m') ? " La memoria invece lavora ancora a " + After + ": puoi sistemarla in un altro giro." : "") };
+                if (Aims == null || Left('m')) return new[] { "La memoria va come prima", "Lavora ancora a " + After + "." + back }; if (Left('r')) return new[] { "Resizable BAR è ancora spento", "La memoria va bene." + back }; return null;
+            }
+        }
         // Diverso da null solo la prima volta che OkCapo si apre dopo il giro nel BIOS.
         public static Trip Back()
         {
-            var p = Store.Pref("bios-prima", "").Split('|'); int before; long t; if (p.Length != 2 || !int.TryParse(p[0], out before) || !long.TryParse(p[1], out t)) return null;
+            var p = Store.Pref("bios-prima", "").Split('|'); int before; long t; if (p.Length != 2 && p.Length != 4 || !int.TryParse(p[0], out before) || !long.TryParse(p[1], out t)) return null;
             if (Math.Abs((Boot - new DateTime(t, DateTimeKind.Utc)).TotalSeconds) < 90) return null; // non si e ancora riavviato
-            int after = 0; try { after = Speed(); } catch (Exception) { } Forget(); return new Trip { Before = before, After = after };
+            int after = 0; try { after = Speed(); } catch (Exception) { } Forget(); long wide = 0; if (p.Length == 4) long.TryParse(p[2], out wide); return new Trip { Before = before, After = after, WideBefore = wide, WideAfter = p.Length == 4 ? Wide() : 0, Aims = p.Length == 4 ? p[3] : null };
         }
         // Piccoli errori che il PC corregge da solo: con una memoria spinta troppo compaiono prima dei blocchi.
         public static int Whispers()
@@ -172,8 +193,9 @@ namespace OkCapoApp
         async Task AfterBios()
         {
             var t = await Task.Run(() => Bios.Back()); if (t == null || t.After == 0 || asking != null) return;
-            if (t.After > t.Before * 1.04 && t.Before > 0) { Store.Log("Memoria da " + t.Before + " a " + t.After); if (await Ask("La memoria va più veloce", "È passata da " + t.Before + " a " + t.After + ". Adesso conviene metterla alla prova: ci vogliono cinque minuti e puoi restare al PC.", "Prova la memoria", false, "Più tardi")) await TestMemory(); }
-            else await Ask("La memoria va come prima", "Lavora ancora a " + t.After + ". Se avevi cambiato la voce, forse il PC non l'ha accettata ed è tornato da solo ai valori di prima: non si è rotto niente.", "Ho capito", false, null);
+            var say = t.Say(); if (say == null) return;
+            if (t.Faster) { Store.Log("Memoria da " + t.Before + " a " + t.After); if (await Ask(say[0], say[1], "Prova la memoria", false, "Più tardi")) await TestMemory(); }
+            else await Ask(say[0], say[1], "Ho capito", false, null);
         }
         async Task TestMemory()
         {

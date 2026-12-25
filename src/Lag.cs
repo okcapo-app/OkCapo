@@ -33,13 +33,29 @@ namespace OkCapoApp
             int rate = best * 2; if (rate < 60) return 0; foreach (var x in new[] { 125, 250, 500, 1000, 2000, 4000, 8000 }) if (Math.Abs(rate - x) <= x * 0.18) return x; return rate;
         }
         public void Dispose() { if (closed) return; closed = true; source.RemoveHook(Hook); RegisterRawInputDevices(new[] { new Device { Page = 1, Usage = 2, Flags = 1 } }, 1, (uint)Marshal.SizeOf(typeof(Device))); }
+        // Il giudizio sul mouse. Sopra i 2000 giri FiveM puo perdere quasi tutti gli FPS mentre si gira la visuale: difetto aperto, github.com/citizenfx/fivem/issues/4357, ricontrollato il 25/12/2026.
+        public static string[] Say(int hz, bool five)
+        {
+            if (hz == 0) return new[] { "Quante volte al secondo parla al PC?", "Premi Prova e muovi il mouse in fretta per cinque secondi, senza uscire dalla finestra." };
+            if (hz > 2300 && five) return new[] { hz + " volte al secondo: per FiveM può essere troppo", "Con i mouse così veloci alcuni giocatori perdono moltissimi FPS mentre girano la visuale. Nel programma del mouse crea un profilo a 1000 Hz solo per FiveM e prova. Negli altri giochi puoi lasciarlo così." };
+            if (hz >= 900) return new[] { hz + " volte al secondo: va benissimo", "Aggiunge mezzo millesimo o meno. Non c'è niente da cambiare." };
+            return new[] { hz + " volte al secondo: si può migliorare", "Aggiunge circa " + (500.0 / hz).ToString("0.0", CultureInfo.GetCultureInfo("it-IT")) + " millesimi. Se il tuo mouse lo permette, nel suo programma metti 1000 Hz. Se è senza fili, usa il suo ricevitore e non il Bluetooth." };
+        }
         public static int Saved { get { int v; return int.TryParse(Store.Pref("mouse-giri", ""), out v) && v > 0 ? v : 0; } set { Store.SetPref("mouse-giri", value > 0 ? value.ToString(CultureInfo.InvariantCulture) : null); } }
     }
 
     // Le impostazioni del driver NVIDIA che aggiungono ritardo o fermano gli FPS. Si leggono e basta, con le funzioni pubblicate da NVIDIA (github.com/NVIDIA/nvapi).
     public class Nv
     {
-        public bool Vsync, ForGame; public int Cap; // V-Sync forzato dal pannello, limite di FPS del pannello
+        public bool Vsync, ForGame, Lowest, NoCache; public int Dlss;
+        // Altri freni messi a mano nel pannello. Si dicono solo se il valore e proprio quello, mai per "nessun valore".
+        public List<string[]> Extra()
+        {
+            var l = new List<string[]>(); if (Lowest) l.Add(new[] { "La scheda video è impostata per consumare il minimo", "Può frenare i giochi. Pannello di controllo NVIDIA, Gestisci impostazioni 3D, Modalità gestione alimentazione: scegli “Normale”." });
+            if (NoCache) l.Add(new[] { "La memoria degli shader è spenta", "Il gioco può scattare di più ogni volta che vede una zona nuova. Pannello di controllo NVIDIA, Gestisci impostazioni 3D, Dimensioni cache shader: scegli l'impostazione predefinita." });
+            if (Dlss == 12 || Dlss == 13) l.Add(new[] { "DLSS è forzato su un modello pesante", "I modelli L e M danno un'immagine migliore ma chiedono di più, soprattutto alle schede RTX 20 e 30. Se ti mancano FPS, nell'app NVIDIA rimetti la voce DLSS su “Consigliato”." }); return l;
+        }
+        public int Cap; // V-Sync forzato dal pannello, limite di FPS del pannello
         const uint VsyncId = 0x00A879CF, ForceOn = 0x47814940, CapId = 0x10835002;
         [DllImport("nvapi64.dll", EntryPoint = "nvapi_QueryInterface", CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern IntPtr Query(uint id);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Plain();
@@ -64,15 +80,34 @@ namespace OkCapoApp
                     if (find(s, name, out p, big) == 0 && p != IntPtr.Zero && !profiles.Contains(p)) profiles.Add(p);
                 }
                 var get = F<Get>(0x73BF8338); Func<uint, uint?> read = id => { foreach (var p in profiles.Concat(new[] { all })) { Zero(big, 24576); Marshal.WriteInt32(big, 0x13020); if (get(s, p, id, big) == 0 && Marshal.ReadInt32(big, 4100) == unchecked((int)id)) return unchecked((uint)Marshal.ReadInt32(big, 8220)); } return null; };
-                var n = new Nv { ForGame = profiles.Count > 0, Vsync = read(VsyncId) == ForceOn }; var cap = read(CapId); if (cap != null && cap.Value > 0 && cap.Value <= 1023) n.Cap = (int)cap.Value; return n;
+                var n = new Nv { ForGame = profiles.Count > 0, Vsync = read(VsyncId) == ForceOn }; var cap = read(CapId); if (cap != null && cap.Value > 0 && cap.Value <= 1023) n.Cap = (int)cap.Value; n.Lowest = read(0x1057EB71) == 4; n.NoCache = read(0x00198FFF) == 0; var ai = read(0x10E41DF3); n.Dlss = ai == null || ai.Value > 20 ? 0 : (int)ai.Value; return n;
             }
             catch (DllNotFoundException) { return null; } catch (EntryPointNotFoundException) { return null; } catch (BadImageFormatException) { return null; }
             finally { if (s != IntPtr.Zero && bye != null) bye(s); if (big != IntPtr.Zero) Marshal.FreeHGlobal(big); if (name != IntPtr.Zero) Marshal.FreeHGlobal(name); }
         }
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int ByName([MarshalAs(UnmanagedType.LPStr)] string name, out uint id);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Ask(uint id, IntPtr info);
+        // G-SYNC su questo schermo: acceso, spento, oppure null se il driver non lo dice. I codici sono quelli pubblicati da NVIDIA (NvAPI_Disp_GetVRRInfo).
+        public static bool? Gsync(string device)
+        {
+            IntPtr b = IntPtr.Zero; uint id;
+            try
+            {
+                if (string.IsNullOrEmpty(device) || F<Plain>(0x0150E828)() != 0 || F<ByName>(0xAE457190)(device, out id) != 0) return null; b = Marshal.AllocHGlobal(24); Zero(b, 24); Marshal.WriteInt32(b, 24 | 1 << 16);
+                if (F<Ask>(0xDF8FDA57)(id, b) != 0) return null; return (Marshal.ReadInt32(b, 4) & 5) != 0; // 1 = attivo adesso, 4 = acceso nel pannello
+            }
+            catch (DllNotFoundException) { return null; } catch (EntryPointNotFoundException) { return null; } catch (BadImageFormatException) { return null; } finally { if (b != IntPtr.Zero) Marshal.FreeHGlobal(b); }
+        }
+        // Il V-Sync del pannello NVIDIA non e sempre un errore: con G-SYNC molti lo tengono acceso apposta.
+        public static string[] SyncSay(bool? gsync)
+        {
+            if (gsync == true) return new[] { "V-Sync del pannello NVIDIA acceso, insieme a G-SYNC", "Insieme possono andare bene: l'immagine non si strappa. Tieni gli FPS un po' sotto gli Hz dello schermo. Se vuoi il ritardo più basso possibile, spegnilo." };
+            return new[] { "Il pannello NVIDIA forza il V-Sync", (gsync == null ? "Se usi G-SYNC può andare bene così. Se non lo usi, riportalo" : "Aggiunge ritardo in tutti i giochi. Riportalo") + " su “Usa impostazione applicazione 3D”: Pannello di controllo NVIDIA, Gestisci impostazioni 3D, Sincronizzazione verticale." };
+        }
         // I programmi del gioco, solo per nome: servono a trovare la sua scheda nel driver.
         public static List<string> Programs(Game g)
         {
-            var l = new List<string>(); if (g == null) return l; if (g.Source == "FiveM") return new List<string> { "FiveM_GTAProcess.exe", "FiveM.exe", "GTA5.exe" };
+            var l = new List<string>(); if (g == null) return l; if (g.Source == "FiveM") return (Drs.Own("fivem") ?? new List<string>()).Concat(new[] { "FiveM.exe" }).ToList();
             try { if (!string.IsNullOrEmpty(g.Folder) && Directory.Exists(g.Folder)) foreach (var d in new[] { g.Folder }.Concat(Directory.GetDirectories(g.Folder).Take(40)).Concat(Directory.GetDirectories(g.Folder).Take(40).Select(x => Path.Combine(x, @"Binaries\Win64")).Where(Directory.Exists))) l.AddRange(Directory.GetFiles(d, "*.exe").Select(Path.GetFileName)); } catch (Exception) { }
             return l.Distinct(StringComparer.OrdinalIgnoreCase).Take(60).ToList();
         }

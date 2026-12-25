@@ -16,16 +16,16 @@ namespace OkCapoApp
     public class MatchCard
     {
         static readonly CultureInfo In = CultureInfo.InvariantCulture; static readonly object gate = new object();
-        public string Game = "", Title = ""; public DateTime From, To; public NetStory Net; public Crash Crash; public int Heat, Calm; public bool Checked; // Checked = le chiusure si sono potute leggere
+        public string Game = "", Title = ""; public DateTime From, To; public NetStory Net; public Crash Crash; public int Heat, Calm; public double Weight = -1; public int Drain; public string Line = ""; public bool Checked; // Checked = le chiusure si sono potute leggere
         internal const int Hot = 90; // le schede dei portatili lavorano normali fino a 87: sotto i 90 non si allarma nessuno
         public double Minutes { get { return (To - From).TotalMinutes; } }
         static string FilePath { get { return Path.Combine(Store.Dir, "pagelle.txt"); } }
         static string Day(DateTime d) { return d.ToString("yyyyMMddHHmmss", In); }
-        string Row { get { return string.Join("\t", new[] { Uri.EscapeDataString(Game), Uri.EscapeDataString(Title), Day(From), Day(To), Heat.ToString(In), Calm.ToString(In), Checked ? "si" : "no", Net == null ? "" : Net.Text, Crash == null ? "" : Crash.Text }); } }
+        string Row { get { return string.Join("\t", new[] { Uri.EscapeDataString(Game), Uri.EscapeDataString(Title), Day(From), Day(To), Heat.ToString(In), Calm.ToString(In), Checked ? "si" : "no", Net == null ? "" : Net.Text, Crash == null ? "" : Crash.Text, Weight < 0 ? "" : Weight.ToString("0.00", In), Drain.ToString(In), Uri.EscapeDataString(Line) }); } }
         static MatchCard Parse(string s)
         {
-            var p = s.Split('\t'); DateTime a, b; int h, c; if (p.Length != 9 || !DateTime.TryParseExact(p[2], "yyyyMMddHHmmss", In, DateTimeStyles.None, out a) || !DateTime.TryParseExact(p[3], "yyyyMMddHHmmss", In, DateTimeStyles.None, out b) || !int.TryParse(p[4], out h) || !int.TryParse(p[5], out c) || b.Year > 2200) return null;
-            return new MatchCard { Game = Uri.UnescapeDataString(p[0]), Title = Uri.UnescapeDataString(p[1]), From = a, To = b, Heat = h, Calm = c, Checked = p[6] == "si", Net = NetStory.Parse(p[7]), Crash = Crash.Parse(p[8]) };
+            var p = s.Split('\t'); DateTime a, b; int h, c, dr; double w; if (p.Length < 9 || p.Length > 12 || !DateTime.TryParseExact(p[2], "yyyyMMddHHmmss", In, DateTimeStyles.None, out a) || !DateTime.TryParseExact(p[3], "yyyyMMddHHmmss", In, DateTimeStyles.None, out b) || !int.TryParse(p[4], out h) || !int.TryParse(p[5], out c) || b.Year > 2200) return null;
+            return new MatchCard { Game = Uri.UnescapeDataString(p[0]), Title = Uri.UnescapeDataString(p[1]), From = a, To = b, Heat = h, Calm = c, Checked = p[6] == "si", Net = NetStory.Parse(p[7]), Crash = Crash.Parse(p[8]), Weight = p.Length > 9 && double.TryParse(p[9], NumberStyles.Float, In, out w) && w >= 0 && w <= 100 ? w : -1, Drain = p.Length > 10 && int.TryParse(p[10], out dr) && dr > 0 && dr <= 100 ? dr : 0, Line = p.Length > 11 ? Uri.UnescapeDataString(p[11]) : "" };
         }
         public static List<MatchCard> All() { lock (gate) { try { return File.Exists(FilePath) ? File.ReadAllLines(FilePath, Encoding.UTF8).Select(Parse).Where(t => t != null).ToList() : new List<MatchCard>(); } catch (IOException) { return new List<MatchCard>(); } } }
         // Se il file e occupato si aspetta: riscriverlo senza averlo letto cancellerebbe le pagelle di prima.
@@ -45,6 +45,10 @@ namespace OkCapoApp
         static readonly CultureInfo In = CultureInfo.InvariantCulture; static string Name { get { return Store.Shared("OkCapoPartita"); } }
         readonly Game game; DateTime from = DateTime.Now, seen = DateTime.Now; readonly EventWaitHandle mine; volatile Wire wire; DateTime noted; int heat, calm; bool over;
         Round(Game g, EventWaitHandle m) { game = g; mine = m; }
+        // Quanto processore ha usato OkCapo stesso, in percentuale su tutto il PC.
+        readonly TimeSpan spent = Spent(); readonly DateTime began = DateTime.UtcNow;
+        static TimeSpan Spent() { try { using (var p = System.Diagnostics.Process.GetCurrentProcess()) return p.TotalProcessorTime; } catch (Exception) { return TimeSpan.Zero; } }
+        double Own() { double t = (DateTime.UtcNow - began).TotalMilliseconds; return t < 60000 || spent == TimeSpan.Zero ? -1 : Math.Max(0, Math.Min(100, (Spent() - spent).TotalMilliseconds * 100 / t / Environment.ProcessorCount)); }
         static string FilePath { get { return Path.Combine(Store.Dir, "partita-aperta.txt"); } }
         // Uno solo alla volta, fra finestra e guardiano. null = lo sta gia facendo l'altro.
         internal static bool Busy { get { EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Name, out e)) return false; e.Dispose(); return true; } } // qualcuno sta ancora finendo i conti di una partita
@@ -56,7 +60,12 @@ namespace OkCapoApp
         }
         // Ogni minuto lascia scritto che la partita e aperta e quanto scalda la scheda video: se il PC si spegne di colpo, alla riaccensione si sa cosa stava succedendo.
         void Awake() { var now = DateTime.Now; var gap = now - seen; seen = now; if (gap.TotalMinutes > 2) from = from.Add(gap); } // fra due sguardi passano pochi secondi: se sono minuti, il PC dormiva e non si giocava
-        public void Look() { if (over) return; Awake(); Follow(); if ((DateTime.Now - noted).TotalSeconds < 60) return; try { calm = Math.Max(calm, Hush.Count); var g = Gpu.Now(); if (g != null && g.Temp > 0 && g.Temp < 130) heat = Math.Max(heat, g.Temp); Note(); if (over) Clear(); } catch (Exception) { noted = DateTime.Now; } }
+        int spots; // qualche tentativo, poi basta: serve solo a sapere su quale schermo si gioca
+        void Spot() { if (spots >= 12) return; spots++; try { if (!game.Pids().Contains(Hush.Front())) return; var d = Displays.Under(Hush.Window); if (d.Length == 0) return; spots = 12; if (Store.Pref("schermo-di|" + game.Id, "") != d) Store.SetPref("schermo-di|" + game.Id, d); } catch (Exception) { } }
+        // La carica del portatile e la memoria usata dal gioco. La memoria la dice Windows nel suo elenco dei processi: il gioco non viene aperto.
+        int charge = -1, level = -1; bool plugged = true; long ram; readonly HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // i programmi del gioco visti in partita: non sono "qualcuno che usava la linea"
+        void Weigh() { try { int now = Juice.Charge(); if (now >= 0) { if (charge < 0) charge = now; level = now; if (Juice.State == 1) plugged = false; } } catch (Exception) { } try { long sum = 0; foreach (var id in game.Pids()) try { using (var p = System.Diagnostics.Process.GetProcessById(id)) { sum += p.WorkingSet64; names.Add(p.ProcessName + ".exe"); } } catch (ArgumentException) { } ram = Math.Max(ram, sum >> 20); } catch (Exception) { } }
+        public void Look() { if (over) return; Awake(); Spot(); Follow(); if ((DateTime.Now - noted).TotalSeconds < 60) return; try { calm = Math.Max(calm, Hush.Count); var g = Gpu.Now(); if (g != null && g.Temp > 0 && g.Temp < 130) heat = Math.Max(heat, g.Temp); Weigh(); Note(); if (over) Clear(); } catch (Exception) { noted = DateTime.Now; } }
         // Chi spegne "Guarda anche la rete" mentre gioca deve vederla smettere subito, e chi la accende vederla partire.
         void Follow() { try { bool want = Wire.Wanted(game); if (wire != null && !want) { wire.Dispose(); wire = null; } else if (wire == null && want) { var w = new Wire(); wire = w; w.Start(); if (over) w.Dispose(); } } catch (Exception e) { Store.Log("Rete, non la seguo: " + e.Message); } }
         internal bool Watching { get { return wire != null; } }
@@ -68,7 +77,7 @@ namespace OkCapoApp
             if (over) return null; over = true; Awake();
             try
             {
-                var t = new MatchCard { Game = game.Id, Title = game.Title, From = from, To = DateTime.Now, Heat = heat, Calm = calm }; if (wire != null) t.Net = wire.End();
+                var t = new MatchCard { Game = game.Id, Title = game.Title, From = from, To = DateTime.Now, Heat = heat, Calm = calm, Weight = Own(), Drain = plugged && Juice.Weak(charge, level) ? charge - level : 0 }; if (ram > 0) Store.SetPref("ram-di|" + game.Id, ram.ToString(In)); if (wire != null) t.Net = wire.End(); if (t.Net != null && t.Net.Bad) t.Line = Eaters.During(from, DateTime.Now, n => names.Contains(n) || Eaters.Named(n, game.Title) || game.Source == "FiveM" && n.StartsWith("fivem", StringComparison.OrdinalIgnoreCase) || game.Launch != null && game.Launch.EndsWith("\\" + n, StringComparison.OrdinalIgnoreCase)); if (names.Count == 0 && game.Source != "FiveM") t.Line = ""; // gioco mai visto da vicino: meglio tacere che accusare lui
                 // Una chiusura gia raccontata nella pagella di prima non si racconta due volte, se il gioco e stato riaperto subito.
                 try { var before = MatchCard.All().LastOrDefault(c => c.Game == game.Id); var l = Crash.Between(game, from.AddSeconds(-30), t.To).Where(c => before == null || !before.Told(c)).ToList(); t.Crash = l.LastOrDefault(c => c.Kind != "avvio") ?? (t.Minutes < 5 ? l.LastOrDefault() : null); t.Checked = l.Count == 0 || t.Crash != null; } catch (Exception e) { Store.Log("Chiusure non lette: " + e.Message); }
                 if (t.Minutes < 1 && t.Crash == null) return null; try { t.Save(); } catch (Exception e) { Store.Log("Pagella non salvata: " + e.Message); } if (t.Crash != null) Store.Log(t.Crash.Title(t.Title) + ": " + t.Crash.Kind + ", " + t.Crash.Module + " " + t.Crash.Code); return t;
@@ -116,11 +125,13 @@ namespace OkCapoApp
                 var jerk = StutterReport.Load(t.Game); bool rough = fps.Low < fps.Average * 0.5 || jerk != null && jerk.All.Count > Math.Max(2, jerk.Minutes); var before = past.Where(m => m.Game == t.Game && m.When < fps.When && m.Boost == fps.Boost && m.Seconds >= 240).ToList(); before = before.Skip(Math.Max(0, before.Count - 5)).ToList();
                 string than = ""; if (before.Count >= 2) { double was = before.Average(m => m.Average), diff = fps.Average - was; than = Math.Abs(diff) < was * 0.07 ? " Come le ultime volte." : diff > 0 ? " Sono " + diff.ToString("0", It) + " più delle ultime volte." : " Sono " + (-diff).ToString("0", It) + " meno delle ultime volte: può dipendere anche dal server o dalla zona."; }
                 string title = rough ? "FPS poco regolari" : "FPS regolari", info = fps.Average.ToString("0", It) + " di media, " + fps.Low.ToString("0", It) + " nei momenti peggiori." + than; (rough ? bad : good).Add(c => Row(c, rough ? Icon("\uE7BA", 18, "Warn") : Icon("\uE73E", 18, "Good"), title, info, null));
-                if (!string.IsNullOrEmpty(fps.Trouble)) bad.Add(c => Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(fps.Trouble), Brake.TroubleAdvice(fps.Trouble), null));
+                if (!string.IsNullOrEmpty(fps.Trouble)) bad.Add(c => Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(fps.Trouble), Brake.TroubleAdvice(fps.Trouble), Cure(fps.Trouble, t.Game)));
             }
+            if (t.Line.Length > 0) bad.Add(c => Row(c, Icon("\uE7BA", 18, "Warn"), "Forse qualcuno usava la linea insieme a te", "Mentre giocavi, o nell'ora prima, hanno usato internet: " + t.Line + ". Windows non segna il minuto preciso. Se stavano scaricando, la prossima volta mettili in pausa prima di giocare. Chi scarica da un altro PC o telefono, da qui non lo vedo.", null));
+            if (t.Drain > 0) bad.Add(c => Row(c, Icon("\uE7BA", 18, "Warn"), Juice.Title(3), "Batteria scesa del " + t.Drain + "%. " + Juice.Why(3), null));
             if (t.Heat >= MatchCard.Hot && (fps == null || fps.Trouble != "caldo")) bad.Add(c => Row(c, Icon("\uE7BA", 18, "Warn"), "La scheda video ha toccato " + t.Heat + " gradi", "È alto. Togli la polvere da ventole e prese d'aria e lascia spazio attorno al PC.", null));
             if (t.Net != null) { var n = t.Net; (n.Bad ? bad : good).Add(c => Row(c, n.Bad ? Icon("\uE7BA", 18, "Warn") : n.State == "bene" ? Icon("\uE73E", 18, "Good") : Icon("\uE946", 18, "Muted"), n.Title, (n.Detail + " " + n.Then).Trim(), null)); }
-            var card = Card(p, "La pagella"); int min = (int)Math.Max(1, Math.Round(t.Minutes)); string did = When(t.From).Up() + ", " + (min == 1 ? "un minuto" : min + " minuti") + " di gioco." + (t.Heat > 0 && t.Heat < MatchCard.Hot ? " Scheda video al massimo a " + t.Heat + " gradi." : "") + (t.Calm > 0 ? " " + (t.Calm == 1 ? "Un programma è rimasto" : t.Calm + " programmi sono rimasti") + " in silenzio." : "");
+            var card = Card(p, "La pagella"); int min = (int)Math.Max(1, Math.Round(t.Minutes)); string did = When(t.From).Up() + ", " + (min == 1 ? "un minuto" : min + " minuti") + " di gioco." + (t.Heat > 0 && t.Heat < MatchCard.Hot ? " Scheda video al massimo a " + t.Heat + " gradi." : "") + (t.Calm > 0 ? " " + (t.Calm == 1 ? "Un programma è rimasto" : t.Calm + " programmi sono rimasti") + " in silenzio." : "") + (t.Weight < 0 ? "" : t.Weight < 0.1 ? " OkCapo ha usato meno dello 0,1% del processore." : " OkCapo ha usato il " + t.Weight.ToString("0.0", CultureInfo.GetCultureInfo("it-IT")) + "% del processore.");
             var sum = Row(card, bad.Count == 0 ? "Niente da segnalare" : bad.Count == 1 ? "Una cosa da guardare" : bad.Count + " cose da guardare", did, null); sum.Title.FontSize = 20; foreach (var x in bad.Concat(good)) x(card);
             if (t.Net == null && !Wire.On) WireRow(card);
         }

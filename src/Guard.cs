@@ -192,7 +192,7 @@ namespace OkCapoApp
         void Tick()
         {
             if (waiting != null) { Tell(waiting); return; } if (looking) return; looking = true;
-            Task.Run(() => { try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
+            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
         }
         void Tell(Alert a)
         {

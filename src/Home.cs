@@ -271,7 +271,7 @@ namespace OkCapoApp
                     var c = new CheckBox { Style = S("Tick"), IsChecked = x.Checked, Content = both, Margin = Gap(0, 9, 0, 9) }; AutomationProperties.SetName(c, x.Title); ticks[x] = c; p.Children.Add(c);
                 }
             }
-            var notes = new List<string>(); if (items.Any(x => x.Mod != null && x.Mod.Admin)) notes.Add("Windows ti chiederà una conferma: premi Sì.");
+            var notes = new List<string>(); if (items.Any(x => x.Act != null || x.Mod != null && x.Mod.Admin)) notes.Add("Windows ti chiederà una conferma: premi Sì.");
             notes.Add("Ogni modifica si può annullare in Cronologia" + (items.Any(x => x.Clean != null) ? "; i file cancellati invece non tornano." : "."));
             var end = T(string.Join(" ", notes.ToArray()), 13, "Muted", false); end.Margin = Gap(0, 12, 0, 0); p.Children.Add(end);
             if (!await Ask("Ecco cosa farei sul tuo PC", p, "Fai tutto", false, "Annulla")) return;
@@ -284,9 +284,11 @@ namespace OkCapoApp
             if (Busy()) return; working = true;
             Action<string> now = x => Win.Dispatcher.BeginInvoke(new Action(() => Say(x + "…", null)));
             var tweaks = chosen.Where(x => x.Mod != null && !x.Mod.Id.StartsWith("schermo|")).ToList();
-            var done = new List<string>(); var failed = new List<string>(); long freed = 0; bool reboot = false; int was = last == null ? 0 : last.Score;
+            var done = new List<string>(); var failed = new List<string>(); long freed = 0; bool reboot = false; int was = last == null ? 0 : last.Score; Dictionary<string, string> before = null;
             try
             {
+                before = await Task.Run(() => Portrait());
+                foreach (var x in chosen.Where(x => x.Act != null)) { now(x.Title); try { await Task.Run(x.Act); x.Done = true; done.Add(x.Title); Store.SetPref("misura-fps", "si"); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); } }
                 var rep = await Task.Run(() => Mod.Many(tweaks.Select(x => x.Mod), false, now));
                 done.AddRange(rep.Done); failed.AddRange(rep.Failed);
                 foreach (var x in tweaks.Where(x => rep.Done.Contains(x.Mod.Title))) { x.Done = true; if (x.Mod.Reboot) reboot = true; if (x.Check != null) Solved(x.Check, x.Mod.Id, x.Title); else changed = true; }
@@ -307,11 +309,24 @@ namespace OkCapoApp
             var p = new StackPanel();
             if (done.Count > 0) { var d = T(Count(done.Count, "cosa sistemata", "cose sistemate") + (freed > 0 ? ", liberati " + Size(freed) : "") + ".", 15, "Text", true); p.Children.Add(d); foreach (var x in done) p.Children.Add(Bullet("\uE73E", "Good", x)); }
             if (last != null && last.Score != was) { var v = Change("Il voto", was, last.Score, "Muted"); v.Margin = Gap(0, 14, 0, 0); p.Children.Add(v); }
+            if (done.Count > 0 && before != null)
+            {
+                var after = await Task.Run(() => Portrait()); var moved = before.Where(x => after.ContainsKey(x.Key) && after[x.Key] != x.Value).ToList();
+                if (moved.Count > 0) { var h = T("Prima e dopo", 15, "Text", true); h.Margin = Gap(0, 14, 0, 0); p.Children.Add(h); foreach (var x in moved) { var row = T(x.Key + ": " + x.Value + " → " + after[x.Key], 14.5, "Muted", false); row.Margin = Gap(0, 4, 0, 0); p.Children.Add(row); } }
+            }
             if (failed.Count > 0) { var f = T("Non riuscite", 15, "Text", true); f.Margin = Gap(0, 14, 0, 0); p.Children.Add(f); foreach (var x in failed) p.Children.Add(Bullet("\uE711", "Bad", x)); }
             if (reboot) { var r = T("Per completare, riavvia il PC quando ti fa comodo.", 14, "Muted", false); r.Margin = Gap(0, 14, 0, 0); p.Children.Add(r); }
             Say(failed.Count == 0 ? "Fatto: " + Count(done.Count, "cosa sistemata.", "cose sistemate.") : done.Count + " riuscite, " + failed.Count + " no.", failed.Count == 0);
             while (asking != null) await Task.Delay(200); // se c'e un'altra domanda aperta, il riassunto aspetta il suo turno
             await Ask(failed.Count == 0 ? "Fatto" : done.Count == 0 ? "Non è andata" : "Fatto in parte", p, "Va bene", false, null);
+        }
+        // Pochi numeri che si vedono cambiare davvero, letti prima e dopo.
+        static Dictionary<string, string> Portrait()
+        {
+            var d = new Dictionary<string, string>(); Action<string, Func<string>> put = (k, f) => { try { string v = f(); if (v != null) d[k] = v; } catch (Exception) { } };
+            try { foreach (var s in Displays.All()) d[s.Name] = Displays.Nice(s.Hz) + " Hz"; } catch (Exception) { }
+            put("Spazio libero", () => (new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).AvailableFreeSpace >> 30) + " GB"); put("Programmi che partono con Windows", () => StartupItem.All().Count(x => x.Starts).ToString(CultureInfo.InvariantCulture));
+            put("Voci di FiveM già a posto", () => { var f = GameFile.For("fivem").FirstOrDefault(x => x.Writes); if (f == null) return null; var m = f.At("fps").AsMod(); return m == null ? null : m.Slots.Count(s => s.Is(s.Get())) + " su " + m.Slots.Length; }); return d;
         }
         UIElement Bullet(string icon, string brush, string text)
         {

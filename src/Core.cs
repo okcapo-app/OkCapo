@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("OkCapo")]
 [assembly: System.Reflection.AssemblyProduct("OkCapo")]
 [assembly: System.Reflection.AssemblyDescription("Controlla il PC e lo migliora, un passo alla volta.")]
-[assembly: System.Reflection.AssemblyVersion("4.4.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.5.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace OkCapoApp
@@ -31,7 +31,7 @@ namespace OkCapoApp
         public static bool Same(object a, object b)
         {
             if (a == null || b == null) return a == null && b == null; if (a.GetType() != b.GetType()) return false;
-            var x = a as byte[]; var y = b as byte[];
+            var m = a as string[]; if (m != null) return m.SequenceEqual((string[])b, StringComparer.OrdinalIgnoreCase); var x = a as byte[]; var y = b as byte[];
             if (x != null || y != null) return x != null && y != null && x.SequenceEqual(y);
             return string.Equals(Convert.ToString(a, CultureInfo.InvariantCulture), Convert.ToString(b, CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
         }
@@ -41,6 +41,7 @@ namespace OkCapoApp
             if (v is int) return "numero\t" + ((int)v).ToString(CultureInfo.InvariantCulture);
             if (v is string) return "testo\t" + Uri.EscapeDataString((string)v);
             if (v is byte[]) return "byte\t" + Convert.ToBase64String((byte[])v);
+            if (v is string[]) return "righe\t" + string.Join("|", ((string[])v).Select(Uri.EscapeDataString).ToArray());
             throw new Friendly("Questo valore di Windows è di un tipo che non conosco: per sicurezza non lo tocco.");
         }
         public static object Decode(string type, string text)
@@ -51,6 +52,7 @@ namespace OkCapoApp
                 case "numero": return int.Parse(text, CultureInfo.InvariantCulture);
                 case "testo": return Uri.UnescapeDataString(text);
                 case "byte": return Convert.FromBase64String(text);
+                case "righe": return text.Length == 0 ? new string[0] : text.Split('|').Select(Uri.UnescapeDataString).ToArray();
             }
             throw new FormatException("tipo sconosciuto");
         }
@@ -210,7 +212,7 @@ namespace OkCapoApp
                 var v = k.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                 if (v == null) return null;
                 var kind = k.GetValueKind(name);
-                if (kind != RegistryValueKind.DWord && kind != RegistryValueKind.String && kind != RegistryValueKind.Binary) throw new Friendly("Questo valore di Windows è di un tipo che non conosco: per sicurezza non lo tocco.");
+                if (kind != RegistryValueKind.DWord && kind != RegistryValueKind.String && kind != RegistryValueKind.Binary && kind != RegistryValueKind.MultiString) throw new Friendly("Questo valore di Windows è di un tipo che non conosco: per sicurezza non lo tocco.");
                 return v;
             }
         }
@@ -233,7 +235,7 @@ namespace OkCapoApp
                     return;
                 }
                 using (var k = r.CreateSubKey(key))
-                    k.SetValue(name, value, value is int ? RegistryValueKind.DWord : value is byte[] ? RegistryValueKind.Binary : RegistryValueKind.String);
+                    k.SetValue(name, value, value is int ? RegistryValueKind.DWord : value is byte[] ? RegistryValueKind.Binary : value is string[] ? RegistryValueKind.MultiString : RegistryValueKind.String);
             }
         }
     }
@@ -571,6 +573,20 @@ namespace OkCapoApp
 #endif
             Func<string, int> read = n => { int x; return int.TryParse(Convert.ToString(Reg.Get("HKCU", @"Control Panel\Mouse", n)), out x) ? x : 0; };
             SystemParametersInfo(4, 0, new[] { read("MouseThreshold1"), read("MouseThreshold2"), read("MouseSpeed") }, 2);
+        }
+        [StructLayout(LayoutKind.Sequential)] struct Keys2 { public int Size, Flags; }
+        [StructLayout(LayoutKind.Sequential)] struct Keys6 { public int Size, Flags, Wait, Delay, Repeat, Bounce; }
+        [DllImport("user32.dll", SetLastError = true, EntryPoint = "SystemParametersInfoW")] static extern bool SpiKeys(uint action, int size, ref Keys2 v, uint flags);
+        [DllImport("user32.dll", SetLastError = true, EntryPoint = "SystemParametersInfoW")] static extern bool SpiFilter(uint action, int size, ref Keys6 v, uint flags);
+        // Fa valere subito quello che c'e scritto nel registro per Tasti permanenti, Segnali acustici e Filtro tasti. Tocca solo la scorciatoia (4) e la sua conferma (8).
+        public static void ApplyKeys()
+        {
+#if PROVA
+            if (Environment.GetEnvironmentVariable("OKCAPO_REGISTRO") == "finto") return; // le prove non toccano la tastiera vera
+#endif
+            Func<string, int> read = n => { int x; return int.TryParse(Convert.ToString(Reg.Get("HKCU", @"Control Panel\Accessibility\" + n, "Flags")), out x) ? x : -1; };
+            Action<string, uint> two = (n, get) => { int want = read(n); var k = new Keys2 { Size = 8 }; if (want >= 0 && SpiKeys(get, 8, ref k, 0) && (k.Flags & 1) == 0) { k.Flags = k.Flags & ~12 | want & 12; SpiKeys(get + 1, 8, ref k, 0); } };
+            two("StickyKeys", 0x3A); two("ToggleKeys", 0x34); int f = read("Keyboard Response"); var q = new Keys6 { Size = 24 }; if (f >= 0 && SpiFilter(0x32, 24, ref q, 0) && (q.Flags & 1) == 0) { q.Flags = q.Flags & ~12 | f & 12; SpiFilter(0x33, 24, ref q, 0); }
         }
         public static void Broadcast(string area)
         {
