@@ -91,7 +91,7 @@ namespace OkCapoApp
     // compresi i figli nati dopo (Windows fa ereditare la lentezza), e li rimette normali.
     public static class Precedence
     {
-        public static string[] Prefixes = { "blender", "Godot", "UnrealEditor", "HandBrake", "ffmpeg", "python", "node", "claude", "bash", "OneDrive", "Dropbox", "GoogleDriveFS", "qbittorrent" };
+        public static string[] Prefixes = { "blender", "Godot", "UnrealEditor", "HandBrake", "OneDrive", "Dropbox", "GoogleDriveFS", "qbittorrent" };
         static readonly Dictionary<int, DateTime> slowed = new Dictionary<int, DateTime>();
         static bool active;
         static string FilePath { get { return Path.Combine(Store.Dir, "rallentati.txt"); } }
@@ -380,7 +380,7 @@ namespace OkCapoApp
             if (double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out x) && double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out y)) return Math.Abs(x - y) < 0.0001;
             return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
-        static bool Locked { get { try { return (File.GetAttributes(SettingsPath) & FileAttributes.ReadOnly) != 0; } catch (Exception) { return false; } } }
+        internal static bool Locked { get { try { return (File.GetAttributes(SettingsPath) & FileAttributes.ReadOnly) != 0; } catch (Exception) { return false; } } }
         static string Text() { return Bytes.GetString(File.ReadAllBytes(SettingsPath)); }
         static Regex Finder(string name) { return new Regex("(<" + name + "\\s+value=\")([^\"]*)(\")"); }
         internal static string Read(string name)

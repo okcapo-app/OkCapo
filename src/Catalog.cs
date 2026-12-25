@@ -12,7 +12,7 @@ namespace OkCapoApp
     public class Manual { public string Title, Detail, Link, LinkText; }
 
     // Tutte le modifiche che OkCapo sa fare. Regole: si possono annullare, non toccano le protezioni,
-    // non usano le chiavi delle aziende ("Policies") e non promettono piu di quello che danno.
+    // e non promettono piu di quello che danno. Solo la voce di Edge usa le chiavi delle aziende ("Policies"), perche Edge non ne ha altre: lo dice prima.
     public static class Catalog
     {
         const string Cv = @"Software\Microsoft\Windows\CurrentVersion\";

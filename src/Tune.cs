@@ -116,6 +116,15 @@ namespace OkCapoApp
         {
             if (level != "fps") { var old = Graphics(); if (old != null && old.Touched) old.Restore(); } var m = Graphics(level); if (m != null && !m.IsOn()) m.Set(true);
         }
+        // Le voci sono davvero quelle di questo livello?
+        internal static bool Holds(string level) { if (!HasSettings) return false; var m = Graphics(level); return m == null || m.IsOn(); }
+        // Tutte le voci che OkCapo puo cambiare, con il valore di adesso. E il contrario: rimette quelle, tenendo buono l'annulla fino a com'era prima di OkCapo.
+        internal static string Values() { var m = HasSettings ? Graphics() : null; return m == null ? "" : string.Join(";", m.Slots.Select(s => new { s.Id, V = Read(s.Id) }).Where(x => x.V != null && Regex.IsMatch(x.V, @"^[\w\.\-]{1,24}$")).Select(x => x.Id + "=" + x.V).ToArray()); }
+        internal static void Put(string values)
+        {
+            var want = values.Split(';').Select(x => x.Split('=')).Where(x => x.Length == 2).ToDictionary(x => x[0], x => x[1]); var old = Graphics(); if (old == null) return; if (old.Touched) old.Restore();
+            var m = Graphics(); m.Slots = m.Slots.Where(s => want.ContainsKey(s.Id) && !Equal(want[s.Id], Read(s.Id))).ToArray(); if (m.Slots.Length == 0) return; m.Title = "Grafica di FiveM com'era prima della prova"; foreach (var s in m.Slots) { string v = want[s.Id]; s.On = v; s.Is = x => x != null && Equal((string)x, v); } m.Set(true);
+        }
         // La stessa modifica di sempre con altri valori: si annota e si annulla nello stesso modo, dalla Cronologia.
         public static Mod Graphics(string level)
         {

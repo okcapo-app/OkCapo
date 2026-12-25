@@ -88,7 +88,7 @@ Le immagini e i nomi dei giochi sono dei loro proprietari. OkCapo non è collega
 
 OkCapo is a free, open source PC check-up tool for Windows 10 and 11, with an Italian interface.
 
-- Runs about 50 read-only checks on hardware, Windows, health, network and games.
+- Runs more than sixty read-only checks on hardware, Windows, health, network and games.
 - Suggests a small set of settings changes, explains each one and applies only what the user confirms. Previous values are saved first, and every settings change can be undone from the History page. Deleted cache files cannot be restored, and the app says so.
 - On request it sets two NVIDIA driver options for a single game, and picks the powerful GPU on PCs with two; both can be undone. It never overclocks.
 - While you play, it quiets background programs and restores them afterwards. It reads game settings and explains what to change; it only writes the files of FiveM and Minecraft, on request, and that can be undone. It never enters game processes and never touches anti-cheats.

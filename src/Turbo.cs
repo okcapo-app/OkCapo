@@ -72,7 +72,8 @@ namespace OkCapoApp
     {
         static readonly Regex Keep = new Regex("^(OkCapo|obs|streamlabs|tiktok|overwolf|outplayed|krisp|voicemod|discord|twitch|kick|prism|vtube|touchportal|streamdeck|elgato|medal|xsplit|action|nv|amd|radeon|rtss|msiafterburner|fancontrol|icue|corsair|razer|rz|lghub|lcore|logi|steelseries|wooting|hyperx|ngenuity|asus|armoury|rog|msi|gigabyte|alienware|lenovo|omen|" +
             "voicemeeter|vban|vbcable|equalizer|sonar|nahimic|realtek|rtk|dolby|dts|ds4|rewasd|joytokey|x360ce|autohotkey|vr|oculus|virtualdesktop|vgc|vgtray|vanguard|easyanticheat|beservice|battleye|faceit|esea|msmpeng|mpcmd|defender|securityhealth|smartscreen|gameinput|avast|avg|bdagent|mcafee|norton|kaspersky|avp|eset|egui|malwarebytes|mbam|sophos|" +
-            "parsec|sunshine|moonlight|teamviewer|anydesk|rustdesk)", RegexOptions.IgnoreCase);
+            // chi fa passare il gioco da un'altra strada (VPN, ExitLag e simili) sta sulla linea della partita; ffmpeg spesso e il pezzo che registra
+            "parsec|sunshine|moonlight|teamviewer|anydesk|rustdesk|exitlag|noping|gearup|mudfish|wtfast|outfox|pingzapper|battleping|lagofast|haste|leigod|wireguard|nordlynx|mullvad|surfshark|mudrun|hsscp|hotspotshield|csc_ui|cyberghost|windscribe|tunnelbear|pia-|hamachi|zerotier|tailscale|radmin|warp-|cloudflare|forti|globalprotect|pangp|zscaler|softether|ffmpeg)|vpn", RegexOptions.IgnoreCase);
         static readonly Dictionary<int, DateTime> eased = new Dictionary<int, DateTime>(), refused = new Dictionary<int, DateTime>(); static bool active; // refused = Windows non li lascia zittire: non si riprova, e il disco resta fermo
         static string FilePath { get { return Path.Combine(Store.Dir, "efficienza.txt"); } }
         public static int Count { get { lock (eased) return eased.Count; } }
@@ -282,7 +283,7 @@ namespace OkCapoApp
         // Low... = lo stesso conto sui momenti peggiori. From e To: la prima e l'ultima partita contate. Mixed = nel mezzo OkCapo ha cambiato anche altro.
         public class Verdict { public int With, Without; public double Gain, Margin, LowGain, LowMargin, Before, After, LowBefore, LowAfter; public bool Known, Real, LowKnown, LowReal, Mixed; public DateTime From, To; }
         // before = senza preparare, after = con il PC preparato. Torna falso se i numeri non bastano.
-        static bool Weigh(List<double> a, List<double> b, out double ma, out double mb, out double gain, out double margin)
+        internal static bool Weigh(List<double> a, List<double> b, out double ma, out double mb, out double gain, out double margin)
         {
             ma = mb = gain = margin = 0; if (a.Count < 3 || b.Count < 3 || a.Concat(b).Any(x => x <= 0 || double.IsNaN(x) || double.IsInfinity(x))) return false; ma = a.Average(); mb = b.Average(); Func<List<double>, double, double> var2 = (l, m) => l.Sum(x => (x - m) * (x - m)) / (l.Count - 1);
             int free = a.Count + b.Count - 2; double[] t = { 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145 }; double k = t[Math.Min(t.Length - 1, free - 4)], pooled = ((a.Count - 1) * var2(a, ma) + (b.Count - 1) * var2(b, mb)) / free;
@@ -300,14 +301,20 @@ namespace OkCapoApp
             bool had = Pure(r.Game) != DateTime.MinValue; if (pure && !had) Store.SetPref("solo-partita-dal|" + r.Game, r.When.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)); else if (!pure && had) Mix(r.When);
         }
         public static void Honest() { try { if (Store.Pref("senza-dal", "") == "") Store.SetPref("senza-dal", All().Any(m => !m.Boost) ? DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) : "0"); } catch (Exception e) { Store.Log("Confronto: " + e.Message); } }
+        // Partite buone per un confronto: con una media vera, senza prove dentro e, dove si sa, contate solo in partita.
+        internal static bool Fairly(FpsResult r) { return Fairly(new[] { r }).Count == 1; }
+        internal static List<FpsResult> Fairly(IEnumerable<FpsResult> all) { var mixed = Mixed; return all.GroupBy(r => r.Game).SelectMany(g => { var from = Pure(g.Key); return g.Where(r => Whole(r) && r.When >= from && !mixed.Contains(r.When.Ticks.ToString(CultureInfo.InvariantCulture))); }).ToList(); }
+        // Le partite della prova della grafica di FiveM: li cambia la grafica, quindi non dicono quanto aiuta preparare il PC.
+        const string Other = "partite-grafica";
+        internal static void Aside(DateTime when) { try { var l = Store.Pref(Other, "").Split('|').Where(x => x.Length > 0).ToList(); l.Add(when.Ticks.ToString(CultureInfo.InvariantCulture)); Store.SetPref(Other, string.Join("|", l.Skip(Math.Max(0, l.Count - 60)).ToArray())); } catch (Exception e) { Store.Log("Partita della prova: " + e.Message); } }
         // Una partita senza una media vera non si conta, nemmeno nel numero che si dice alla persona.
         static bool Whole(FpsResult x) { return x.Average > 0 && !double.IsInfinity(x.Average); }
         // Le modifiche che non spostano gli FPS: se cambiano nel mezzo, il confronto vale lo stesso.
         static readonly HashSet<string> Harmless = new HashSet<string> { "suggerimenti", "trasparenza", "animazioni", "tasti", "mouse" };
-        static bool Changed(DateTime from, DateTime to) { try { return Store.All().Any(k => k.When > from && k.When < to && !Harmless.Contains(k.Id)); } catch (Exception e) { Store.Log("Confronto: " + e.Message); return false; } }
+        internal static bool Changed(DateTime from, DateTime to) { try { return Store.All().Any(k => k.When > from && k.When < to && !Harmless.Contains(k.Id)); } catch (Exception e) { Store.Log("Confronto: " + e.Message); return false; } }
         public static Verdict Compare(IEnumerable<FpsResult> all)
         {
-            var mixed = Mixed; all = all.Where(x => !mixed.Contains(x.When.Ticks.ToString(CultureInfo.InvariantCulture))).ToList(); all = all.GroupBy(x => x.Game).SelectMany(g => { var from = Pure(g.Key); return g.Where(x => x.When >= from); }).OrderBy(x => x.When).ToList(); var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since && Whole(x)).ToList(); var b = all.Where(x => x.Boost && Whole(x)).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
+            var mixed = Mixed; mixed.UnionWith(Store.Pref(Other, "").Split('|')); all = all.Where(x => !mixed.Contains(x.When.Ticks.ToString(CultureInfo.InvariantCulture))).ToList(); all = all.GroupBy(x => x.Game).SelectMany(g => { var from = Pure(g.Key); return g.Where(x => x.When >= from); }).OrderBy(x => x.When).ToList(); var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since && Whole(x)).ToList(); var b = all.Where(x => x.Boost && Whole(x)).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
             var v = new Verdict { With = b.Count, Without = a.Count }; v.Known = Weigh(a.Select(x => x.Average).ToList(), b.Select(x => x.Average).ToList(), out v.Before, out v.After, out v.Gain, out v.Margin); if (!v.Known) return v;
             v.Real = Math.Abs(v.Gain) > v.Margin; v.From = a.Concat(b).Min(x => x.When); v.To = a.Concat(b).Max(x => x.When); v.Mixed = Changed(v.From, v.To);
             v.LowKnown = Weigh(a.Select(x => x.Low).ToList(), b.Select(x => x.Low).ToList(), out v.LowBefore, out v.LowAfter, out v.LowGain, out v.LowMargin); v.LowReal = v.LowKnown && Math.Abs(v.LowGain) > v.LowMargin; return v;

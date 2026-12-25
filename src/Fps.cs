@@ -151,6 +151,7 @@ namespace OkCapoApp
         public static bool Busy { get { EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Sign, out e)) return false; e.Dispose(); return true; } } // una misura alla volta su tutto il PC
         public bool Counts = true, Rests; public int Resting { get; private set; } // conta gli FPS; mette in pausa i servizi, e quanti
         public Func<int, bool> Only; // conta solo il gioco, e solo mentre e davanti: menu di Windows e pause non falsano la media
+        internal Eras.Dress Dress; // la grafica del gioco quando la misura e cominciata
         public Field Field; // sa quando si e in partita e quando nel menu, se il gioco lo scrive
         public List<double[]> Within; // i pezzi di partita da contare, da e a. null = tutto
         bool In(double at) { return Within == null || Within.Any(w => at - 1.5 >= w[0] && at <= w[1]); } // at = quando sono arrivate le immagini dell'ultimo secondo

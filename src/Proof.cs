@@ -44,7 +44,7 @@ namespace OkCapoApp
         {
             try
             {
-                if (trial == null) { if (!Due(id, Clock())) return false; if (!ready()) return true; was = Said(id).Split('|')[0]; trial = new Trial(Switch, true, mark, slice, warm, Environment.TickCount); trial.Unpack(Store.Pref("coppie-silenzio|" + id, ""), Clock(), Pc()); }
+                if (trial == null) { if (id == Ladder.Id && Ladder.On || !Due(id, Clock())) return false; /* una prova alla volta */ if (!ready()) return true; was = Said(id).Split('|')[0]; trial = new Trial(Switch, true, mark, slice, warm, Environment.TickCount); trial.Unpack(Store.Pref("coppie-silenzio|" + id, ""), Clock(), Pc()); }
                 if (!Allowed()) { broken = true; Undo(); return false; } trial.Tick(Clock(), front()); if (!trial.Over) return true; Save(); return false;
             }
             catch (Exception e) { broken = true; Store.Log("Prova da sola interrotta: " + e.Message); Undo(); return false; }

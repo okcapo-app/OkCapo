@@ -178,6 +178,7 @@ namespace OkCapoApp
                 if (DateTime.Now - Since("aggiornamenti-dal", updates > 0) > TimeSpan.FromDays(7)) l.Add(new Alert { Key = "aggiornamenti", Text = "C'è un aggiornamento di Windows che aspetta da più di una settimana." });
             });
             Try(() => { if (settled && !FullScreen.Busy()) Latest.Look(); var v = Latest.Newer; if (v != null && !Renew.Minds(v)) l.Add(new Alert { Key = "versione-" + v.ToString(2), Text = "È uscita OkCapo " + v.ToString(2) + ". Aprila: in basso a sinistra c'è il pulsante per scaricarla." }); });
+            Try(() => { if (FullScreen.Busy()) return; var a = Eras.Alert_(); if (a != null) l.Add(a); }); Try(() => { var a = Ladder.Alert_(); if (a != null) l.Add(a); }); Try(() => { var a = Month.Alert_(); if (a != null) l.Add(a); });
             return l;
         }
 
@@ -200,7 +201,7 @@ namespace OkCapoApp
         }
         public static void Shown(Alert a, DateTime now)
         {
-            var l = History().Where(x => now - x.Item2 < TimeSpan.FromDays(60)).ToList(); l.Add(Tuple.Create(a.Key, now)); Store.SetPref("avvisi", string.Join("|", l.Select(x => x.Item1 + "@" + x.Item2.ToString("o", CultureInfo.InvariantCulture)).ToArray())); Store.Log("Avviso del guardiano: " + a.Text);
+            Month.Shown(a); var l = History().Where(x => now - x.Item2 < TimeSpan.FromDays(60)).ToList(); l.Add(Tuple.Create(a.Key, now)); Store.SetPref("avvisi", string.Join("|", l.Select(x => x.Item1 + "@" + x.Item2.ToString("o", CultureInfo.InvariantCulture)).ToArray())); Store.Log("Avviso del guardiano: " + a.Text);
         }
     }
 
@@ -233,7 +234,7 @@ namespace OkCapoApp
         void Tick()
         {
             if (waiting != null) { Tell(waiting); return; } if (looking) return; looking = true;
-            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { if (!tidied && !Renew.Window()) tidied = Renew.Clean(); if (Renew.Alone(() => auto.Now == null)) return null; } catch (Exception e) { Store.Log("ERRORE aggiornamento: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
+            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { if (!tidied && !Renew.Window()) tidied = Renew.Clean(); if (Renew.Alone(() => auto.Now == null)) return null; } catch (Exception e) { Store.Log("ERRORE aggiornamento: " + e.Message); } try { Month.Turn(() => auto.Now == null); } catch (Exception e) { Store.Log("ERRORE controllo del mese: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
         }
         void Tell(Alert a)
         {

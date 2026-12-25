@@ -1,5 +1,17 @@
 # Novità di OkCapo
 
+## 5.1
+
+Ti dice da dove cominciare, trova la grafica giusta per FiveM e si accorge se un driver nuovo ti ha tolto FPS.
+
+- **Comincia da qui.** Dopo il controllo, se le cose da guardare sono tante, in cima trovi le tre che contano di più sul tuo PC. Accanto a ogni voce c'è scritto a cosa serve: FPS, regolarità, ritardo dei comandi, rete, sicurezza, salute del PC o comodità. Così una cosa comoda non passa per una che dà FPS.
+- **Trova tu la grafica giusta (FiveM).** In sei partite OkCapo prova "Più FPS" ed "Equilibrato" in ordine a caso, cambiando la grafica a gioco chiuso. Alla fine lascia "Più FPS" solo se sul tuo PC serve davvero, altrimenti "Equilibrato", che si vede meglio. Se le partite sono troppo diverse per dirlo, rimette la grafica che avevi. Puoi fermarla quando vuoi. La risoluzione non la tocca.
+- **FPS dopo un driver nuovo.** Quando cambi il driver della scheda video o si aggiorna Windows, OkCapo confronta le partite di prima e di dopo dello stesso gioco. Se c'è un calo vero te lo dice, con i numeri. Servono tre partite misurate prima e tre dopo, e si comincia a contare da questa versione.
+- **Un controllo al mese.** Se passano trenta giorni, OkCapo rifà il controllo da sola quando nessuno usa il PC e ti dice il voto. Guarda e basta. Si spegne in Impostazioni.
+- **Parole difficili.** BIOS, XMP, overlay, V-Sync: sotto le istruzioni trovi cosa vogliono dire. In Altro c'è la pagina con tutte.
+- **I file li cancella solo se dici di sì.** Prima, senza FiveM e con "sistema da solo" acceso, poteva cancellare da sola anche i file inutili. Adesso li chiede sempre, a tutti, perché non tornano.
+- **VPN ed ExitLag lasciati in pace.** Mentre giochi OkCapo rallentava anche alcuni programmi da cui passa la tua connessione. Adesso ExitLag, NoPing, GearUP e le VPN più usate restano come sono, e così i programmi che registrano con ffmpeg.
+
 ## 5.0
 
 FPS contati solo in partita, e una pagina che ti dice cosa cambia.

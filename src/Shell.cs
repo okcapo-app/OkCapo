@@ -61,6 +61,7 @@ namespace OkCapoApp
                 new Place { Id = "avvio", Title = "Avvio", Icon = "\uE7E8", Under = "altro", Info = "I programmi che partono da soli", Show = Startup },
                 new Place { Id = "pulizia", Title = "Pulizia", Icon = "\uE74D", Under = "altro", Info = "Libera spazio dai file inutili", Show = Cleaning },
                 new Place { Id = "novita", Title = "Aggiornamenti", Icon = "\uE895", Under = "altro", Info = "Driver, Windows e programmi", Show = News },
+                new Place { Id = "parole", Title = "Parole difficili", Icon = "\uE82D", Under = "altro", Info = "BIOS, XMP, overlay: cosa vogliono dire", Show = WordsPage },
                 new Place { Id = "trucchi", Title = "I trucchi dei tweaker: cosa è vero", Icon = "\uE82F", Under = "altro", Info = "Quali servono, quali no, e se ce ne sono su questo PC", Show = TruthPage },
                 new Place { Id = "cronologia", Title = "Cronologia", Icon = "\uE81C", Under = "altro", Info = "Tutto quello che OkCapo ha cambiato: da qui si annulla", Show = History },
                 new Place { Id = "impostazioni", Title = "Impostazioni", Icon = "\uE713", Under = "altro", Info = "Colore, profilo, avvisi", Show = Options }
@@ -325,7 +326,7 @@ namespace OkCapoApp
                 var g = new Grid { Margin = Gap(0, 0, 0, 11) }; g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) }); g.ColumnDefinitions.Add(new ColumnDefinition());
                 var num = M((++n).ToString(It), 15, "Muted"); num.Margin = Gap(0, 1, 0, 0); var t = T(s, 14.5, "Text", false); Grid.SetColumn(t, 1); g.Children.Add(num); g.Children.Add(t); p.Children.Add(g);
             }
-            if (link == null) return Ask(title, p, "Ho capito", false, null);
+            Explain(p, new[] { title, why }.Concat(steps).ToArray()); if (link == null) return Ask(title, p, "Ho capito", false, null);
             return Ask(title, p, linkText, false, "Chiudi").ContinueWith(x => { if (x.Result) Follow(link); }, TaskScheduler.FromCurrentSynchronizationContext());
         }
         async void Follow(string link) { try { if (link.StartsWith("pagina:")) Go(link.Substring(7)); else if (link == Bios.Link) await OpenBios(); else if (link == Bios.TestLink) await TestMemory(); else if (link == WindowsTest.Link) await OpenWindowsTest(); else Launch(link); } catch (Exception e) { Say(Plain(e), false); } }

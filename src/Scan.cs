@@ -22,8 +22,8 @@ namespace OkCapoApp
     }
     public class Check { public string Id, Area, Title; public Func<Pc, IEnumerable<Finding>> Run; }
     public class PlanItem { public string Title, Why, Check; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; public Action Act; public Game Game;
-        // Quello che OkCapo puo fare da sola dopo il controllo: solo cose con la spunta. I file si cancellano da soli solo dove FiveM non c'e: prima di un controllo dello staff una pulizia puo sembrare un modo per nascondere qualcosa.
-        public bool Alone(bool five) { return Checked && !Done && Act == null && (Clean == null || !five); }
+        // Quello che OkCapo puo fare da sola dopo il controllo: solo cose con la spunta e che si possono annullare. I file cancellati non tornano, quindi si chiedono sempre.
+        public bool Alone() { return Checked && !Done && Act == null && Clean == null; }
     }
 
     public class ScanResult
@@ -69,7 +69,7 @@ namespace OkCapoApp
                 One(S, "antivirus", "Antivirus", Antivirus), One(S, "firewall", "Firewall", Firewall), One(S, "uac", "Conferme di Windows", Uac), One(S, "avvio-protetto", "Avvio protetto", SecureBoot), One(S, "tpm", "Chip di sicurezza", TpmChip), One(S, "integrita", "Integrità della memoria", MemoryIntegrity),
                 One(G, "spegnimenti", "Spegnimenti improvvisi", SuddenOff), One(G, "schermate-blu", "Schermate blu", BlueScreens), One(G, "blocchi-video", "Blocchi della scheda video", VideoHangs), C(G, "errori-pezzi", "Errori dei componenti", HardwareErrors), One(G, "errori-disco", "Errori dei dischi", DiskErrors), One(G, "programmi-bloccati", "Programmi che si chiudono da soli", AppCrashes),
                 One(R, "collegamento", "Collegamento a internet", Link), One(R, "wifi", "Segnale Wi-Fi", Wifi), One(R, "router", "Risposta del router", Router), One(R, "vpn", "VPN", Vpn),
-                One(P, "giochi", "Giochi installati", GamesFound), One(P, "giochi-disco", "Dove stanno i giochi", GameDisks), One(P, "giochi-fermi", "Giochi che non usi", Resting),
+                One(P, "giochi", "Giochi installati", GamesFound), One(P, "giochi-disco", "Dove stanno i giochi", GameDisks), One(P, "giochi-fermi", "Giochi che non usi", Resting), C(P, "dopo-novita", "FPS dopo driver o Windows nuovi", Eras.Check),
                 C(D, "schermi", "Fluidità degli schermi", Screens), One(D, "cavo-schermo", "Cavo dello schermo", ScreenCable), One(D, "tastiera", "Tastiera", KeyboardCheck)
             };
             // Quella di Chrome in sottofondo si propone solo dove serve, in Migliora.
@@ -102,7 +102,7 @@ namespace OkCapoApp
             var crew = Enumerable.Range(0, 4).Select(i => new Thread(work) { IsBackground = true }).ToList(); foreach (var t in crew) t.Start(); foreach (var t in crew) t.Join();
             if (token.IsCancellationRequested) return null;
             var r = new ScanResult { Pc = pc, Findings = found.SelectMany(x => x).ToList(), States = states, Tips = tips, Seconds = clock.Elapsed.TotalSeconds, When = DateTime.Now }; r.Plan = Plan(r); r.Rate();
-            int old; if (int.TryParse(Store.Pref("voto", ""), out old)) r.Before = old; Store.SetPref("voto", r.Score.ToString(CultureInfo.InvariantCulture)); Store.Log("Controllo del PC: " + r.Score + " su 100"); return r;
+            int old; if (int.TryParse(Store.Pref("voto", ""), out old)) r.Before = old; Store.SetPref("voto", r.Score.ToString(CultureInfo.InvariantCulture)); Month.Mark(Month.When, DateTime.Now); Store.Log("Controllo del PC: " + r.Score + " su 100"); return r;
         }
         public static Level Worst(IEnumerable<Finding> f) { var l = f.Where(x => x.Level != Level.Unknown).Select(x => x.Level).ToList(); return l.Count == 0 ? Level.Unknown : l.Max(); }
         static string Short(string s) { int i = s.IndexOf(". ", StringComparison.Ordinal); return i > 0 && i < 140 ? s.Substring(0, i + 1) : s.Length > 150 ? s.Substring(0, 147) + "…" : s; }

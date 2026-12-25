@@ -269,6 +269,8 @@ namespace OkCapoApp
         }
         // I nomi delle voci che a questo livello si lasciano stare apposta: non vanno chieste nemmeno a mano.
         public List<string> Hidden() { return Full == null ? new List<string>() : Full.Where(w => !w.Once && !w.Follow && w.Name.Length > 0 && Wants.All(x => x.Key != w.Key)).Select(w => Tune.Cap(w.Name)).ToList(); }
+        // Le voci di grafica che si sanno leggere, con il valore di adesso: serve solo a capire se due partite sono state giocate con la stessa grafica.
+        internal string Print() { string t; try { t = Text(); } catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; } return string.Join(";", (Full ?? Wants).Where(w => !w.Follow && !w.Twin).Select(w => new { w.Key, V = Read(t, w.Key) }).Where(x => x.V != null).Select(x => x.Key + "=" + Eras.Even(x.V)).ToArray()); }
         // Quante voci messe da OkCapo non sono piu come le aveva messe, e quante sono in tutto. Le chiavi legate contano per una.
         internal int Strays(out int all)
         {
@@ -397,10 +399,10 @@ namespace OkCapoApp
         }
         static string Now(string id)
         {
-            string lv = Of(id); if (lv.Length == 0) return null; if (!Tune.Levels.Contains(lv)) { Drop(id); return null; }
+            string lv = Of(id); if (lv.Length == 0) return null; if (!Tune.Levels.Contains(lv) && lv != Ladder.Back) { Drop(id); return null; }
             try
             {
-                if (GameFile.Lost(id)) throw new Stuck("Non lo trovo più sul PC."); if (MainUi.StillOpen(id)) return null; bool did = MainUi.ApplyAll(id, lv); Drop(id); if (!did) return GameFile.Consent(id) == "no" ? null : No + Called(id) + ". Apri le sue impostazioni in OkCapo: ti dico cosa cambiare dal menu.";
+                if (GameFile.Lost(id)) throw new Stuck("Non lo trovo più sul PC."); if (MainUi.StillOpen(id)) return null; if (lv == Ladder.Back) { Ladder.PutBack(); Drop(id); return "Ho rimesso la grafica che avevi in " + Called(id) + "."; } bool did = MainUi.ApplyAll(id, lv); Drop(id); if (id == Ladder.Id) { if (did) Ladder.Put_(); else Ladder.Fail(); } if (!did) return GameFile.Consent(id) == "no" ? null : No + Called(id) + ". Apri le sue impostazioni in OkCapo: ti dico cosa cambiare dal menu.";
                 Store.Log("Impostato dopo la partita: " + Called(id) + ", " + Tune.Called(lv)); return "Ho impostato la grafica di " + Called(id) + ": " + Tune.Called(lv) + ".";
             }
             catch (Soon) { return null; }
@@ -408,7 +410,7 @@ namespace OkCapoApp
             {
                 // Un intoppo che puo passare si riprova qualche volta. Poi si smette e lo si dice: mai all'infinito.
                 bool said = e is Friendly && !(e is Stuck); if (said && Reopened(id)) return null; if (!(e is Friendly)) Store.Log("Impostazioni dopo la partita: " + e.GetType().Name + ": " + e.Message);
-                lock (one) { int n; tries.TryGetValue(id, out n); tries[id] = ++n; if (!said && n < Enough) return null; tries.Remove(id); } try { Drop(id); } catch (Exception x) { lock (one) quit.Add(id); Store.Log("Impostazioni dopo la partita: " + x.GetType().Name); } return No + Called(id) + ". " + (e is Friendly ? e.Message : "Apri le sue impostazioni in OkCapo e riprova da lì.");
+                lock (one) { int n; tries.TryGetValue(id, out n); tries[id] = ++n; if (!said && n < Enough) return null; tries.Remove(id); } try { Drop(id); if (id == Ladder.Id) Ladder.Fail(); } catch (Exception x) { lock (one) quit.Add(id); Store.Log("Impostazioni dopo la partita: " + x.GetType().Name); } return No + Called(id) + ". " + (e is Friendly ? e.Message : "Apri le sue impostazioni in OkCapo e riprova da lì.");
             }
         }
         static bool Reopened(string id) { try { return MainUi.StillOpen(id); } catch (Exception) { return false; } } // la persona l'ha riaperto proprio adesso: si aspetta ancora

@@ -148,7 +148,7 @@ namespace OkCapoApp
             {
                 if (After == "no" || !r.Plan.Any(x => x.Checked && !x.Done)) return; await Task.Delay(Calm ? 400 : 2600); // prima si guarda il voto
                 Func<bool> still = () => last == r && Here == "pc" && !scanning && !working && asking == null; if (!still()) return; if (After.Length == 0) { await ShowPlan(); return; }
-                bool five = FiveM.Installed; var mine = await Task.Run(() => r.Plan.Where(x => x.Alone(five) && !Already(x)).ToList()); if (mine.Count == 0) return;
+                var mine = await Task.Run(() => r.Plan.Where(x => x.Alone() && !Already(x)).ToList()); if (mine.Count == 0) return;
                 if (await Task.Run(() => FiveM.IsRunning || r.Pc.Games.Any(g => g.IsRunning))) { Say("C'è un gioco aperto: sistemo quando l'hai chiuso. Premi Ricontrolla dopo la partita.", null); return; }
                 if (still()) await DoPlan(mine);
             }
@@ -208,6 +208,8 @@ namespace OkCapoApp
             var mine = last.Findings.Where(f => (f.Level == Level.Problem || f.Level == Level.Advice) && (f.Fix != null)).ToList();
             var yours = last.Findings.Where(f => (f.Level == Level.Problem || f.Level == Level.Advice) && f.Fix == null).OrderByDescending(f => f.Level).ThenByDescending(f => f.Points).ToList();
             var know = last.Findings.Where(f => f.Level == Level.Info).ToList(); var unk = last.Findings.Where(f => f.Level == Level.Unknown).ToList(); var fine = last.Findings.Where(f => f.Level == Level.Ok).ToList();
+            // In cima le tre cose che contano di piu su questo PC. Sotto non si ripetono.
+            var top = Worth.First(last.Findings, 3); if (top.Count > 0) { var c = Card(p, "Comincia da qui"); foreach (var f in top) FindingRow(c, f); yours = yours.Except(top).ToList(); mine = mine.Except(top).ToList(); }
             if (yours.Count > 0) { var c = Card(p, "Qui servi tu"); foreach (var f in yours) FindingRow(c, f); }
             if (mine.Count > 0) { var c = Card(p, "Posso farlo io"); foreach (var f in mine) FindingRow(c, f); }
             if (know.Count > 0) { var c = Card(p, "Da sapere"); foreach (var f in know) FindingRow(c, f); }
@@ -238,7 +240,7 @@ namespace OkCapoApp
             else if (f.Steps != null) act = Btn("Come si fa", "Ghost", () => Steps(f.Title, f.Detail, f.Steps, f.Link, f.LinkText));
             else if (f.Link != null) act = Btn(f.LinkText ?? "Apri", "Ghost", () => Follow(f.Link));
             if (act != null) AutomationProperties.SetName(act, (string)act.Content + ": " + f.Title);
-            var box = Row(card, lead, f.Title, f.Detail, act).Box; FrameworkElement old; if (!rows.TryGetValue(f.Check, out old) || !old.IsDescendantOf(page)) rows[f.Check] = box; // con piu risultati dallo stesso controllo si va al piu importante
+            var line = Row(card, lead, f.Title, f.Detail, act); if (f.Level == Level.Problem || f.Level == Level.Advice) Tag_(line.Title, Worth.OfCheck(f.Check)); var box = line.Box; FrameworkElement old; if (!rows.TryGetValue(f.Check, out old) || !old.IsDescendantOf(page)) rows[f.Check] = box; // con piu risultati dallo stesso controllo si va al piu importante
         }
         void Reveal(int i)
         {
@@ -281,7 +283,7 @@ namespace OkCapoApp
                 if (g.Key == 2) p.Children.Add(T("Li toglie Steam, che ti chiede conferma per ognuno. Si possono riscaricare. Prima guarda che i salvataggi siano su Steam Cloud: non tutti i giochi li hanno.", 13.5, "Muted", false));
                 foreach (var x in g)
                 {
-                    var text = new StackPanel { Width = 446 }; text.Children.Add(T(x.Title, 15.5, "Text", true)); text.Children.Add(T(x.Why, 14, "Muted", false)); var kind = Scanner.Checks.FirstOrDefault(k => k.Id == x.Check);
+                    var text = new StackPanel { Width = 446 }; var name = T(x.Title, 15.5, "Text", true); Tag_(name, Worth.Of(x)); text.Children.Add(name); text.Children.Add(T(x.Why, 14, "Muted", false)); var kind = Scanner.Checks.FirstOrDefault(k => k.Id == x.Check);
                     var art = kind != null ? Album.Controllo(kind.Id, kind.Area, 34) : x.Clean != null ? new Disegno("cestino", "Componenti", 34) : new Disegno(x.Mod != null && x.Mod.Id.StartsWith("fivem") ? "video" : "accensione", "Windows", 34); art.Margin = Gap(4, 0, 16, 0); art.VerticalAlignment = VerticalAlignment.Center; var both = new StackPanel { Orientation = Orientation.Horizontal }; both.Children.Add(art); both.Children.Add(text);
                     var c = new CheckBox { Style = S("Tick"), IsChecked = x.Checked, Content = both, Margin = Gap(0, 9, 0, 9) }; AutomationProperties.SetName(c, x.Title); ticks[x] = c; p.Children.Add(c);
                 }
@@ -289,7 +291,7 @@ namespace OkCapoApp
             var notes = new List<string>(); if (items.Any(x => x.Act != null && x.Game == null || x.Mod != null && x.Mod.Admin)) notes.Add("Windows ti chiederà una conferma: premi Sì.");
             notes.Add("Ogni modifica si può annullare in Cronologia" + (items.Any(x => x.Clean != null) ? "; i file cancellati invece non tornano." : "."));
             var end = T(string.Join(" ", notes.ToArray()), 13, "Muted", false); end.Margin = Gap(0, 12, 0, 0); p.Children.Add(end);
-            var self = new StackPanel { Width = 480 }; self.Children.Add(T("D'ora in poi fallo da solo dopo ogni controllo", 15, "Text", true)); self.Children.Add(T("Solo le cose che ti propongo già con la spunta. " + (FiveM.Installed ? "I file da cancellare e i giochi te li chiedo sempre. " : "I giochi te li chiedo sempre. ") + "Si spegne in Impostazioni.", 13.5, "Muted", false));
+            var self = new StackPanel { Width = 480 }; self.Children.Add(T("D'ora in poi fallo da solo dopo ogni controllo", 15, "Text", true)); self.Children.Add(T("Solo le cose che ti propongo già con la spunta. " + "I file da cancellare e i giochi te li chiedo sempre. " + "Si spegne in Impostazioni.", 13.5, "Muted", false));
             var always = new CheckBox { Style = S("Tick"), IsChecked = After != "no", Content = self, Margin = Gap(0, 14, 0, 0) }; AutomationProperties.SetName(always, "D'ora in poi fallo da solo dopo ogni controllo"); p.Children.Add(always);
             if (!await Ask("Ecco cosa farei sul tuo PC", p, "Fai tutto", false, "Annulla")) { if (After.Length == 0) After = "no"; return; } After = always.IsChecked == true ? "si" : "no";
             var chosen = items.Where(x => ticks[x].IsChecked == true).ToList(); if (chosen.Count == 0) { Say("Non hai scelto niente: non è cambiato niente.", null); return; }
