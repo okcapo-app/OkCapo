@@ -177,14 +177,16 @@ namespace OkCapoApp
             // I primi tre minuti dopo l'accensione il PC ha altro da fare.
             timer = new System.Windows.Forms.Timer { Interval = 180000 }; timer.Tick += (s, e) => { timer.Interval = waiting != null ? 60000 : 600000; Tick(); }; timer.Start();
             // Quando si apre un gioco, prepara il PC. Costa un'occhiata ogni dieci secondi, e solo se la persona l'ha acceso.
-            Task.Run(() => { try { Turbo.Recover(); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); } });
+            // Prima si rimette a posto quello rimasto a meta, poi, se il PC si era spento di colpo mentre si giocava, lo si dice.
+            Task.Run(() => { Matches.Honest(); try { Turbo.Recover(); return Round.Back(Round.Recover()); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => { if (t.Result != null) ui.Post(x => { if (MaySay) icon.ShowBalloonTip(10000, "OkCapo", t.Result, ToolTipIcon.Info); }, null); });
             play = new System.Windows.Forms.Timer { Interval = 10000 }; play.Tick += (s, e) => Follow(); play.Start();
             wait = ThreadPool.RegisterWaitForSingleObject(stop, (o, late) => ui.Post(x => ExitThread(), null), null, -1, true);
         }
+        static bool MaySay { get { return Guard.Notices && Store.Pref("silenzio-fino", "") != DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); } } // avvisi accesi, e niente "Silenzio per oggi"
         void Follow()
         {
             if (stepping) return; stepping = true;
-            Task.Run(() => { try { return auto.Step(); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { stepping = false; if (t.Result == null) return; Store.Log("Guardiano: " + t.Result); var news = auto.News; auto.News = null; if (news != null && Guard.Notices && Store.Pref("silenzio-fino", "") != DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) icon.ShowBalloonTip(10000, "OkCapo", news, ToolTipIcon.Info); if (waiting == null) Calm(); }, null));
+            Task.Run(() => { try { return auto.Step(); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { stepping = false; if (t.Result == null) return; Store.Log("Guardiano: " + t.Result); var news = auto.News; auto.News = null; if (news != null && MaySay) icon.ShowBalloonTip(10000, "OkCapo", news, ToolTipIcon.Info); if (waiting == null) Calm(); }, null));
         }
         void Calm() { var g = auto.Now; string t = g == null ? "OkCapo è accesa. Doppio clic per aprirla." : "OkCapo: PC preparato per " + g.Title; icon.Text = t.Length > 63 ? t.Substring(0, 62) + "…" : t; }
         void Tick()

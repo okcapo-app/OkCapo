@@ -222,7 +222,7 @@ namespace OkCapoApp
                 string size = s.Width + "×" + s.Height + (s.LinkName.Length > 0 ? ", " + s.LinkName : "") + ".";
                 if (!s.Slow) yield return Ok(s.Name + " a " + s.Hz + " Hz", "È il massimo che offre a questa risoluzione. " + size);
                 else if (pc.Battery && s.Internal) yield return Info(s.Name + " va a " + s.Hz + " Hz, può arrivare a " + s.Best, "Sui portatili Windows a volte lo abbassa per far durare la batteria.").Go("ms-settings:display", "Apri Schermo");
-                else yield return Advice(6, s.Name + " va a " + s.Hz + " Hz, può arrivare a " + s.Best, "I movimenti diventano più fluidi, si vede subito. Prima si prova per 15 secondi: se non va, torna da solo com'era.").Do("schermo|" + s.Key, "Prova");
+                else yield return Advice(6, s.Name + " va a " + s.Hz + " Hz, può arrivare a " + s.Best, "I movimenti diventano più fluidi, si vede subito. La tua risoluzione resta com'è. Prima si prova per 15 secondi: se non va, torna da solo com'era.").Do("schermo|" + s.Key, "Prova");
             }
         }
         static Finding SystemDisk(Pc pc)

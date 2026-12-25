@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("OkCapo")]
 [assembly: System.Reflection.AssemblyProduct("OkCapo")]
 [assembly: System.Reflection.AssemblyDescription("Controlla il PC e lo migliora, un passo alla volta.")]
-[assembly: System.Reflection.AssemblyVersion("4.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.4.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace OkCapoApp
@@ -72,6 +72,14 @@ namespace OkCapoApp
         public static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OkCapo");
         static string FilePath { get { return Path.Combine(Dir, "valori-prima.txt"); } }
         static readonly object gate = new object();
+        // Il nome con cui finestra e guardiano si riconoscono. Nelle prove ogni copia ha il suo, cosi non si disturbano.
+        public static string Shared(string name)
+        {
+#if PROVA
+            name += "-" + (Dir ?? "").ToLowerInvariant().Aggregate(17, (a, c) => unchecked(a * 31 + c)).ToString("x8", CultureInfo.InvariantCulture);
+#endif
+            return @"Local\" + name;
+        }
 
         static T Locked<T>(Func<T> work)
         {

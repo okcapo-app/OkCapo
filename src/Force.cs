@@ -68,7 +68,7 @@ namespace OkCapoApp
         // Ogni tanto, mentre si gioca: con quale scheda disegna il gioco. Si guarda da fuori, come fa Gestione attivita.
         public static void Watch(Game g, ICollection<int> pids)
         {
-            if (g == null || pids == null || pids.Count == 0 || g.Source == "Riot") return; // con i giochi Riot non si guarda niente
+            if (g == null || pids == null || pids.Count == 0 || g.IsRiot) return; // con i giochi Riot non si guarda niente
             try
             {
                 int front = Hush.Front(); lock (votes)

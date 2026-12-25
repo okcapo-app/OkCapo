@@ -83,10 +83,11 @@ namespace OkCapoApp
             {
                 string t = Trial; if (t != null) { Displays.Revert(t); Answer(false); }
                 if (working) { e.Cancel = true; Say("Sto finendo una modifica: tra un momento puoi chiudere.", null); return; }
+                if (ending && !leaving && (DateTime.Now - endingAt).TotalSeconds < 20) { e.Cancel = true; Say("Sto finendo i conti della partita: tra un momento puoi chiudere.", null); return; }
                 if (StayNear()) e.Cancel = true; // si sta giocando: la finestra si nasconde e il lavoro va avanti
             };
             meters.Tick += (s, e) => { if (updateMeters != null && Win.IsVisible && Win.WindowState != WindowState.Minimized) updateMeters(); };
-            Native.CpuLoad(); Win.Closed += (s, e) => { Art.Forget(); ComeBack(); if (playing) { DropMeter(); if (boosted) Turbo.Stop(); } };
+            Native.CpuLoad(); Win.Closed += (s, e) => { Art.Forget(); ComeBack(); if (playing || ending) { DropMeter(); if (Turbo.Mine) Turbo.Stop(); } if (round != null) { round.Dispose(); round = null; } };
             // Solo a finestra aperta: prima, le letture in sottofondo tornerebbero sul filo sbagliato.
             Win.Loaded += (s, e) => { meters.Start(); if (before == null) Enter(); else Adopt(before); };
         }
@@ -97,7 +98,7 @@ namespace OkCapoApp
         void Dress(string name)
         {
             if (name == Tema.Nome) return;
-            if (scanning || working || asking != null || pending > 0) { Go("impostazioni"); Say("Sto finendo una cosa: riprova tra un momento.", null); return; }
+            if (scanning || working || ending || asking != null || pending > 0) { Go("impostazioni"); Say("Sto finendo una cosa: riprova tra un momento.", null); return; }
             try { Tema.Scegli(name); } catch (Exception e) { string err = Plain(e); Go("impostazioni"); Say(err, false); return; }
             var n = new MainUi(this); var w = n.Win; bool big = Win.WindowState == WindowState.Maximized; var at = big ? Win.RestoreBounds : new Rect(Win.Left, Win.Top, Win.Width, Win.Height);
             w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = at.Left; w.Top = at.Top; w.Width = at.Width; w.Height = at.Height; w.ShowInTaskbar = Win.ShowInTaskbar; w.ShowActivated = Win.ShowActivated; if (big) w.WindowState = WindowState.Maximized;
@@ -106,7 +107,7 @@ namespace OkCapoApp
         void Adopt(MainUi o)
         {
             last = o.last; states = o.states; tips = o.tips; changed = o.changed; showFine = o.showFine; pastCpu.AddRange(o.pastCpu); pastRam.AddRange(o.pastRam); pastGpu.AddRange(o.pastGpu); gameId = o.gameId;
-            level = o.level; if (o.playing) { playing = true; swept = o.swept; o.swept = false; boosted = o.boosted; gameSeen = o.gameSeen; current = o.current; meter = o.meter; brake = o.brake; guarded = o.guarded; witness = o.witness; o.witness = null; if (witness != null) witness.Game = () => gamePids; gamePids = o.gamePids; procBefore = o.procBefore; if (meter != null) meter.Only = pid => gamePids.Contains(pid) && Hush.Front() == pid; o.playing = false; o.meter = null; if (o.watch != null) o.watch.Stop(); Watch(); }
+            level = o.level; if (o.playing) { playing = true; swept = o.swept; o.swept = false; boosted = o.boosted; gameSeen = o.gameSeen; current = o.current; meter = o.meter; brake = o.brake; guarded = o.guarded; witness = o.witness; o.witness = null; if (witness != null) witness.Game = () => gamePids; gamePids = o.gamePids; procBefore = o.procBefore; if (meter != null) meter.Only = pid => gamePids.Contains(pid) && Hush.Front() == pid; round = o.round; o.round = null; o.playing = false; o.meter = null; if (o.watch != null) o.watch.Stop(); Watch(); }
             welcome.Visibility = Visibility.Collapsed; shell.Visibility = Visibility.Visible; ShowWho(); StartCounting(); Go("impostazioni"); if (swatch != null) swatch.Focus(); Say("Colore cambiato.", true);
         }
         T Find<T>(string n) where T : class { return (T)Win.FindName(n); }

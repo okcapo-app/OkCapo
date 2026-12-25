@@ -149,11 +149,12 @@ namespace OkCapoApp
         internal static int Profiles() { return Try(d => { int n; return F<Num>(0x1DAE4FBC)(d.S, out n) == 0 ? n : -1; }, -1); }
 #if PROVA
         // Le prove fanno quello che farebbe una persona dal Pannello di controllo NVIDIA: una voce in piu nel profilo finto. v = null la toglie.
+        internal static void Wipe(string title) { if (title != "Prova finta") return; Do(d => { var p = d.Find(Mine + title); if (p != IntPtr.Zero) { d.Remove(p); d.Save(); } return 0; }); } // un avanzo di prove interrotte
         internal static void Poke(string title, uint setting, uint? v) { Do(d => { var p = d.Find(Mine + title); if (p == IntPtr.Zero) return 0; if (v == null) { d.Drop(p, setting); Tidy(d, p); } else d.Put(p, setting, v.Value); d.Save(); return 0; }); }
 #endif
         internal static bool Exists(string title) { return Try(d => d.Find(Mine + title) != IntPtr.Zero, false); }
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int Num(IntPtr s, out int n);
-        public static Mod For(Game g) { return g == null || g.Source == "Riot" ? null : For(g.Id, g.Title, new[] { Force.Main(g.Id) }); }
-        public static Mod Find(string id) { if (!id.StartsWith("nvidia|", StringComparison.Ordinal)) return null; string which = id.Substring(7); var g = Game.Recent().FirstOrDefault(x => x.Id == which); if (g != null) return For(g); return For(which, which == "fivem" ? "FiveM" : Kept(which)[0].Length > 0 ? Kept(which)[0] : "un gioco tolto", null); }
+        public static Mod For(Game g) { return g == null || g.IsRiot ? null : For(g.Id, g.Title, new[] { Force.Main(g.Id) }); }
+        public static Mod Find(string id) { if (!id.StartsWith("nvidia|", StringComparison.Ordinal)) return null; string which = id.Substring(7); var g = Game.Recent().FirstOrDefault(x => x.Id == which); if (g != null && !g.IsRiot) return For(g); return For(which, which == "fivem" ? "FiveM" : Kept(which)[0].Length > 0 ? Kept(which)[0] : "un gioco tolto", null); }
     }
 }

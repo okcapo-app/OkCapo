@@ -1,5 +1,23 @@
 # Novità di OkCapo
 
+## 4.4
+
+Quando qualcosa va storto, ti dice cosa è stato.
+
+- **Perché un gioco si è chiuso.** Se un gioco si chiude o si blocca da solo, OkCapo legge quello che Windows ha scritto (e, con FiveM, il file che FiveM lascia) e te lo spiega: scheda video, disco, memoria, un programma sopra al gioco, il gioco stesso. Vedi anche le volte degli ultimi due mesi. Windows dice dove si è fermato, non sempre il perché: dove non si sa, lo scrive.
+- **La rete mentre giochi.** Se la accendi, alla fine della partita ti dice se i guai venivano dal PC, da casa tua o dalla linea. Parte spenta: per farlo manda un segnale piccolissimo ogni due secondi, spiegato in [PRIVACY.md](https://github.com/okcapo-app/OkCapo/blob/main/PRIVACY.md). Non misura il server del gioco, che può avere problemi suoi.
+- **Se il PC si spegne di colpo mentre giochi**, alla riaccensione OkCapo controlla di non aver lasciato niente in sospeso, ti dice se è stato uno spegnimento o una schermata blu e quanto scaldava la scheda video.
+- **La pagella di fine partita.** Poche righe: cosa non andava, per primo, e cosa fare. Se è andato tutto bene, lo dice.
+- Con i giochi Riot non guarda niente di tutto questo, nemmeno se li aggiungi a mano.
+
+Sistemato anche:
+
+- "Gioca senza preparare" adesso è davvero senza: prima il PC veniva preparato lo stesso, e il confronto "Quanto aiuta OkCapo" non era giusto. Le vecchie partite "senza" non si contano più.
+- Se chiudi la finestra appena finita la partita, OkCapo finisce prima di rimettere tutto normale.
+- FiveM: OkCapo non spegne più "Schermate dentro il gioco". FiveM la tiene accesa apposta. Se te l'aveva spenta, ti propone di riaccenderla in "Impostazioni del gioco".
+- Se giochi con lo schermo strecciato, o con una risoluzione tua, OkCapo non la cambia: quando alza gli Hz tocca solo quelli.
+- "Input lag" si apre sempre dalla pagina Gioca, e i driver AMD e Intel vecchi vengono riconosciuti.
+
 ## 4.3
 
 La versione della potenza: componenti, portatili e motivi veri.

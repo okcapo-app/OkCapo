@@ -35,8 +35,8 @@ namespace OkCapoApp
         public static Tune Of(string key, string name, string now, string best, bool good)
         {
             double a, b; bool up = double.TryParse(now, NumberStyles.Float, CultureInfo.InvariantCulture, out a) && double.TryParse(best, NumberStyles.Float, CultureInfo.InvariantCulture, out b) && b > a; name = name.Length == 0 ? name : char.ToUpper(name[0], It) + name.Substring(1);
-            // Queste due nel file sono scritte al contrario: si dice la voce vera, senno "Tetto di 188 FPS: Acceso" confonde.
-            string why = null; if (key == "game_useSynchronousAudio") { name = "Audio sincronizzato"; why = "Se è spento il gioco si ferma a circa 188 FPS. È il comando di F8"; } else if (key == "nui_useInProcessGpu") { name = "Schermate dentro il gioco"; why = "Se è acceso, le schermate del server rallentano il gioco"; }
+            // Nel file e scritta al contrario: si dice la voce vera, senno "Tetto di 188 FPS: Acceso" confonde.
+            string why = null; if (key == "game_useSynchronousAudio") { name = "Audio sincronizzato"; why = "Se è spento il gioco si ferma a circa 188 FPS. È il comando di F8"; } else if (key == "nui_useInProcessGpu") { name = "Schermate dentro il gioco"; why = "FiveM la tiene accesa di partenza"; }
             return new Tune { Name = name, Why = why ?? Reason(name), Now = Say(key, now), Best = Say(key, best), Good = good, Up = up };
         }
     }

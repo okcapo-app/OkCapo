@@ -5,7 +5,7 @@ if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Confirm:$false }; 
 $null = New-Item -ItemType Directory -Force $tmp; Copy-Item $exe $tmp
 $ver = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -replace '\.0\.0$', ''; $len = (Get-Item $exe).Length; $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
 $t = [IO.File]::ReadAllText((Join-Path $r 'LEGGIMI.txt')).Replace('%VERSIONE%', $ver).Replace('%DATA%', (Get-Date).ToString('dd/MM/yyyy')).Replace('%BYTE%', $len.ToString('N0', [Globalization.CultureInfo]::GetCultureInfo('it-IT'))).Replace('%IMPRONTA%', $sha)
-if ($t -match '%[A-Z]+%') { throw "Resta un segnaposto: $($Matches[0])" }
+if ($t -cmatch '%(?!LOCALAPPDATA%|APPDATA%)[A-Z]+%') { throw "Resta un segnaposto: $($Matches[0])" }
 [IO.File]::WriteAllText((Join-Path $tmp 'LEGGIMI.txt'), ($t -replace "`r?`n", "`r`n"), $utf)
 $c = Join-Path $r 'src\caratteri'; $l = "I caratteri usati da OkCapo e la loro licenza.`n`n===== BARLOW =====`n`n" + [IO.File]::ReadAllText("$c\barlow-licenza.txt").Trim() + "`n`n`n===== IBM PLEX MONO =====`n`n" + [IO.File]::ReadAllText("$c\ibmplexmono-licenza.txt").Trim() + "`n"
 [IO.File]::WriteAllText((Join-Path $tmp 'CARATTERI-LICENZA.txt'), ($l -replace "`r?`n", "`r`n"), $utf)

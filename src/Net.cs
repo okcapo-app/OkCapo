@@ -32,7 +32,7 @@ namespace OkCapoApp
         [DllImport("iphlpapi.dll")] static extern int GetIfEntry2(IntPtr row);
         static readonly CultureInfo It = CultureInfo.GetCultureInfo("it-IT");
 
-        static bool Best(string ip, out uint index)
+        internal static bool Best(string ip, out uint index)
         {
             var sa = new IPEndPoint(IPAddress.Parse(ip), 53).Serialize(); var b = new byte[sa.Size]; for (int i = 0; i < b.Length; i++) b[i] = sa[i]; return GetBestInterfaceEx(b, out index) == 0;
         }
@@ -79,6 +79,8 @@ namespace OkCapoApp
             return n;
         }
         public static long BytesIn(uint index) { return Row(index, r => Marshal.ReadInt64(r, 1208) + Marshal.ReadInt64(r, 1280), 0L); }
+        public static long BytesDown(uint index) { return Row(index, r => Marshal.ReadInt64(r, 1208), 0L); }
+        public static long BytesOut(uint index) { return Row(index, r => Marshal.ReadInt64(r, 1280), 0L); }
         public static string Speed(long bits) { return bits >= 1000000000 ? (bits / 1e9).ToString("0.#", It) + " Gbps" : (bits / 1e6).ToString("0", It) + " Mbps"; }
         // La scheda sa fare almeno 1 Gbps? Lo dicono i valori che il suo driver accetta.
         public static bool CanGigabit(NetLink n)

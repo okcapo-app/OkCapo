@@ -111,9 +111,10 @@ namespace OkCapoApp
             try { using (var p = Process.GetProcessById(id)) { if (p.StartTime != born) return false; Cores.Release(id); return Efficiency.IsOn(id) == true && Efficiency.Set(id, false); } } catch (Exception) { return false; }
         }
         public static int Stop() { lock (eased) { int n = 0; foreach (var id in eased.Keys.ToList()) if (Free(id)) n++; active = false; Remember(); return n; } }
+        static string noted; // l'ultimo elenco scritto: se non cambia, il disco non si tocca
         static void Remember()
         {
-            try { if (eased.Count == 0) { if (File.Exists(FilePath)) File.Delete(FilePath); } else Store.WriteSafely(FilePath, string.Concat(eased.Select(x => x.Key.ToString(CultureInfo.InvariantCulture) + "\t" + x.Value.Ticks.ToString(CultureInfo.InvariantCulture) + "\r\n").ToArray())); } catch (Exception) { }
+            try { if (eased.Count == 0) { noted = null; if (File.Exists(FilePath)) File.Delete(FilePath); return; } string now = string.Concat(eased.Select(x => x.Key.ToString(CultureInfo.InvariantCulture) + "\t" + x.Value.Ticks.ToString(CultureInfo.InvariantCulture) + "\r\n").ToArray()); if (now == noted && File.Exists(FilePath)) return; Store.WriteSafely(FilePath, now); noted = now; } catch (Exception) { }
         }
         // Dopo una chiusura improvvisa: rimette normali quelli rimasti in silenzio.
         public static int Recover()
@@ -121,7 +122,7 @@ namespace OkCapoApp
             lock (eased)
             {
                 if (active || !File.Exists(FilePath)) return 0;
-                foreach (var l in File.ReadAllLines(FilePath)) { var p = l.Split('\t'); int id; long t; if (p.Length == 2 && int.TryParse(p[0], out id) && long.TryParse(p[1], out t)) eased[id] = new DateTime(t, DateTimeKind.Local); } return Stop();
+                foreach (var l in File.ReadAllLines(FilePath)) { var p = l.Split('\t'); int id; long t; if (p.Length == 2 && int.TryParse(p[0], out id) && long.TryParse(p[1], out t) && t > 0 && t <= DateTime.MaxValue.Ticks) eased[id] = new DateTime(t, DateTimeKind.Local); } return Stop();
             }
         }
     }
@@ -129,7 +130,7 @@ namespace OkCapoApp
     // Una partita sola alla volta: o la segue la finestra di OkCapo, o il guardiano.
     public static class Turbo
     {
-        const string Name = @"Local\OkCapoInGioco"; static EventWaitHandle mine; static readonly object gate = new object();
+        internal static string Name { get { return Store.Shared("OkCapoInGioco"); } } static EventWaitHandle mine; static readonly object gate = new object();
         public static bool Mine { get { lock (gate) return mine != null; } }
         public static bool Elsewhere { get { lock (gate) { if (mine != null) return false; EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Name, out e)) return false; e.Dispose(); return true; } } }
         static bool Take() { lock (gate) { if (mine != null) return true; bool made; var e = new EventWaitHandle(false, EventResetMode.ManualReset, Name, out made); if (!made) { e.Dispose(); return false; } mine = e; return true; } }
@@ -137,9 +138,15 @@ namespace OkCapoApp
 
         public static bool Auto { get { return Store.Pref("gioco-da-solo", "") == "si"; } set { Store.SetPref("gioco-da-solo", value ? "si" : "no"); if (!value) Sweep.On = false; } }
         public static bool AutoUnset { get { return Store.Pref("gioco-da-solo", "") == ""; } } // mai scelto: di base si accende
-        public static bool Start(ICollection<int> game, bool quiet) { if (!Take()) return false; Precedence.Start(); if (quiet) Hush.Start(game); return true; }
+        // Prende il posto. Chi l'aveva prima puo essere caduto a meta partita: allora prima si rimette normale quello che aveva lasciato lento.
+        public static bool Hold()
+        {
+            bool had = Mine; if (!Take()) return false; if (had) return true;
+            try { Precedence.Recover(); } catch (Exception e) { Store.Log("Recupero prima della partita: " + e.Message); } try { Hush.Recover(); } catch (Exception e) { Store.Log("Recupero prima della partita: " + e.Message); } return true;
+        }
+        public static bool Start(ICollection<int> game, bool quiet) { if (!Hold()) return false; Precedence.Start(); if (quiet) Hush.Start(game); return true; }
         public static void Refresh(ICollection<int> game) { if (!Mine) return; Precedence.Refresh(); Hush.Refresh(game); }
-        public static void Stop() { try { Precedence.Stop(); Hush.Stop(); } finally { Leave(); } }
+        public static void Stop() { try { Precedence.Stop(); } finally { try { Hush.Stop(); } finally { Leave(); } } }
         public static void Recover() { if (Mine || !Take()) return; try { Precedence.Recover(); Hush.Recover(); } finally { Leave(); } } // se il guardiano sta seguendo una partita non si tocca niente
     }
 
@@ -147,22 +154,22 @@ namespace OkCapoApp
     public class AutoPlay
     {
         public Func<List<Game>> Games = Game.All; public Game Now { get; private set; }
-        List<Game> known; DateTime knownAt; int missed, lastFront; bool swept; Session session; public string News; // com'e andata, da dire alla persona
+        List<Game> known; DateTime knownAt; int missed, lastFront; bool swept; Session session; Round round; public string News; // com'e andata, da dire alla persona
         // Torna una frase quando qualcosa cambia, altrimenti null.
         public string Step()
         {
             if (Now != null)
             {
                 var pids = Now.Pids(); if (pids.Count > 0) missed = 0; else missed++;
-                if (missed >= 3 || !Turbo.Auto) { string t = Now.Title, how = null; if (session != null) { how = session.End(); session = null; } if (Now.Id == "fivem") try { Drs.Follow(Drs.For(Now)); } catch (Exception) { } int back = Stop(); if (back > 0) Store.Log("Riaperti alla fine della partita: " + back); if (how != null) News = t + ": " + how; return "Partita finita: " + t + ". Tutto è tornato normale."; } Turbo.Refresh(pids); Force.Watch(Now, pids); if (session != null) session.Look(pids); return null;
+                if (missed >= 3 || !Turbo.Auto) { string t = Now.Title, how = null; var s = session; session = null; var ride = round; round = null; if (s != null) try { how = s.End(); } catch (Exception e) { Store.Log("Misura non salvata: " + e.Message); } if (Now.Id == "fivem") try { Drs.Follow(Drs.For(Now)); } catch (Exception) { } int back = 0; try { back = Stop(); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); } if (back > 0) Store.Log("Riaperti alla fine della partita: " + back); string fell = null; if (ride != null) try { var card = ride.End(); if (card != null) fell = card.Short; } catch (Exception e) { Store.Log("Pagella non riuscita: " + e.Message); } if (how != null || fell != null) News = fell == null ? t + ": " + how : fell + (how == null ? "" : " " + how); return "Partita finita: " + t + ". Tutto è tornato normale."; } Turbo.Refresh(pids); Force.Watch(Now, pids); if (session != null) session.Look(pids); if (round != null) round.Look(); return null;
             }
-            if (!Turbo.Auto || Turbo.Elsewhere) return null; int front = Hush.Front(); if (front <= 4 || front == lastFront) return null; // la stessa finestra di prima non e un gioco nuovo
+            if (!Turbo.Auto || Turbo.Elsewhere || Round.Busy || FpsMeter.Busy) return null; int front = Hush.Front(); if (front <= 4 || front == lastFront) return null; // la stessa finestra di prima non e un gioco nuovo
             if (known == null || DateTime.Now - knownAt > TimeSpan.FromMinutes(20)) { known = Games(); knownAt = DateTime.Now; }
             var path = Game.PathOf(front); var g = path == null ? null : known.FirstOrDefault(x => x.Owns(front, path)); lastFront = front; if (g == null) return null;
-            var all = g.Pids(); all.Add(front); if (!Turbo.Start(all, Store.Pref("silenzio-giochi", "si") == "si")) return null; Now = g; missed = 0; Game.Played(g.Id); session = Session.Begin(g, all); string shut = ""; if (Sweep.On) { Sweep.Fresh(); var gone = Sweep.Close(Sweep.Quiet(Sweep.For(g).Where(a => a.Shop == null).ToList(), false), Sweep.Again); swept = gone.Count > 0; if (swept) shut = "Ho chiuso " + string.Join(", ", gone.ToArray()) + ". "; } return shut + (session != null ? "Misuro la partita. " : "") + "Ho preparato il PC per " + g.Title + ": " + (Hush.Count == 1 ? "un programma" : Hush.Count + " programmi") + " in silenzio." + (Juice.State == 1 ? " Sei a batteria: attacca il caricatore, o gli FPS scendono." : "");
+            var all = g.Pids(); all.Add(front); if (!Turbo.Start(all, Store.Pref("silenzio-giochi", "si") == "si")) return null; Now = g; missed = 0; Game.Played(g.Id); session = Session.Begin(g, all); round = Round.Begin(g); string shut = ""; if (Sweep.On) { Sweep.Fresh(); var gone = Sweep.Close(Sweep.Quiet(Sweep.For(g).Where(a => a.Shop == null).ToList(), false), Sweep.Again); swept = gone.Count > 0; if (swept) shut = "Ho chiuso " + string.Join(", ", gone.ToArray()) + ". "; } return shut + (session != null ? "Misuro la partita. " : "") + "Ho preparato il PC per " + g.Title + ": " + (Hush.Count == 1 ? "un programma" : Hush.Count + " programmi") + " in silenzio." + (Juice.State == 1 ? " Sei a batteria: attacca il caricatore, o gli FPS scendono." : "");
         }
         // Torna quanti programmi ha riaperto.
-        public int Stop() { if (session != null) { session.End(); session = null; } Now = null; lastFront = 0; missed = 0; if (Turbo.Mine) Turbo.Stop(); if (!swept) return 0; swept = false; return Sweep.Reopen(); }
+        public int Stop() { var s = session; session = null; if (s != null) try { s.End(); } catch (Exception e) { Store.Log("Misura non salvata: " + e.Message); } if (round != null) { round.Dispose(); round = null; } Now = null; lastFront = 0; missed = 0; if (Turbo.Mine) Turbo.Stop(); if (!swept) return 0; swept = false; return Sweep.Reopen(); }
     }
 
     // Cosa frena il gioco: la scheda video, il processore o un limite di FPS.
@@ -217,9 +224,12 @@ namespace OkCapoApp
         }
         // Il guadagno conta solo se supera l'oscillazione normale tra una partita e l'altra. Tre partite per parte sono il minimo.
         public class Verdict { public int With, Without; public double Gain, Margin; public bool Known, Real; }
+        // Prima della 4.4 il guardiano preparava il PC anche con "Gioca senza preparare": quelle partite non sono un confronto onesto e non si contano.
+        static DateTime Fair { get { DateTime d; return DateTime.TryParseExact(Store.Pref("senza-dal", ""), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : DateTime.MinValue; } }
+        public static void Honest() { try { if (Store.Pref("senza-dal", "") == "") Store.SetPref("senza-dal", All().Any(m => !m.Boost) ? DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) : "0"); } catch (Exception e) { Store.Log("Confronto: " + e.Message); } }
         public static Verdict Compare(IEnumerable<FpsResult> all)
         {
-            var a = all.Where(x => !x.Boost).Select(x => x.Average).ToList(); var b = all.Where(x => x.Boost).Select(x => x.Average).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
+            var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since).Select(x => x.Average).ToList(); var b = all.Where(x => x.Boost).Select(x => x.Average).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
             var v = new Verdict { With = b.Count, Without = a.Count }; if (a.Count < 3 || b.Count < 3) return v; double ma = a.Average(), mb = b.Average(); Func<List<double>, double, double> var2 = (l, m) => l.Sum(x => (x - m) * (x - m)) / (l.Count - 1);
             int free = a.Count + b.Count - 2; double[] t = { 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145 }; double k = t[Math.Min(t.Length - 1, free - 4)], pooled = ((a.Count - 1) * var2(a, ma) + (b.Count - 1) * var2(b, mb)) / free;
             v.Known = true; v.Gain = (mb - ma) / ma * 100; v.Margin = Math.Max(2, k * Math.Sqrt(pooled * (1.0 / a.Count + 1.0 / b.Count)) / ma * 100); v.Real = Math.Abs(v.Gain) > v.Margin; return v;

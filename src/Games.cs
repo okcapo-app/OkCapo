@@ -118,7 +118,7 @@ namespace OkCapoApp
             foreach (var x in lazy) { int parent; if (known.Contains(x.Key) && x.Value >= since && !slowed.ContainsKey(x.Key) && !(parents.TryGetValue(x.Key, out parent) && parents.ContainsKey(parent))) slowed[x.Key] = x.Value; }
             Remember(); return n;
         }
-        static DateTime since = DateTime.Now;
+        static DateTime since = DateTime.Now; static string noted; // l'ultimo elenco scritto: se non cambia, il disco non si tocca
 
         public static int Stop()
         {
@@ -135,8 +135,8 @@ namespace OkCapoApp
         {
             try
             {
-                if (slowed.Count == 0) { if (File.Exists(FilePath)) File.Delete(FilePath); return; }
-                Store.WriteSafely(FilePath, string.Concat(slowed.Select(x => x.Key.ToString(CultureInfo.InvariantCulture) + "\t" + x.Value.Ticks.ToString(CultureInfo.InvariantCulture) + "\r\n").ToArray()));
+                if (slowed.Count == 0) { noted = null; if (File.Exists(FilePath)) File.Delete(FilePath); return; }
+                string now = string.Concat(slowed.Select(x => x.Key.ToString(CultureInfo.InvariantCulture) + "\t" + x.Value.Ticks.ToString(CultureInfo.InvariantCulture) + "\r\n").ToArray()); if (now == noted && File.Exists(FilePath)) return; Store.WriteSafely(FilePath, now); noted = now;
             }
             catch (Exception) { }
         }
@@ -146,7 +146,7 @@ namespace OkCapoApp
             lock (slowed)
             {
                 if (active || !File.Exists(FilePath)) return 0;
-                foreach (var l in File.ReadAllLines(FilePath)) { var p = l.Split('\t'); int id; long t; if (p.Length == 2 && int.TryParse(p[0], out id) && long.TryParse(p[1], out t)) slowed[id] = new DateTime(t, DateTimeKind.Local); }
+                foreach (var l in File.ReadAllLines(FilePath)) { var p = l.Split('\t'); int id; long t; if (p.Length == 2 && int.TryParse(p[0], out id) && long.TryParse(p[1], out t) && t > 0 && t <= DateTime.MaxValue.Ticks) slowed[id] = new DateTime(t, DateTimeKind.Local); }
                 return Stop();
             }
         }
@@ -156,6 +156,8 @@ namespace OkCapoApp
     public class Game
     {
         public string Id, Title, Source, Folder, Launch, Args, Last = ""; // Last = ultima partita segnata dal negozio, anno-mese-giorno-ora
+        // Un gioco Riot anche se preso da Epic: il negozio resta Epic, ma non si guarda e non si misura.
+        public bool IsRiot { get { return Source == "Riot" || Source == "Epic Games" && Regex.IsMatch((Title ?? "").Replace(" ", ""), "^(VALORANT|LeagueofLegends|TeamfightTactics|LegendsofRuneterra|2XKO)", RegexOptions.IgnoreCase); } }
         static readonly string[] NotGames = { "228980", "431960", "250820", "1070560", "1391110", "1493710", "1628350", "2180100", "2348590", "2805730", "3658110" };
 
         public void Start() { using (Process.Start(new ProcessStartInfo(Launch, Args ?? "") { UseShellExecute = true, WorkingDirectory = File.Exists(Launch) ? Path.GetDirectoryName(Launch) : "" })) { } }
@@ -167,17 +169,18 @@ namespace OkCapoApp
             return !string.IsNullOrEmpty(Folder) && path.StartsWith(Native.RealFolder(Folder).TrimEnd((char)92) + (char)92, StringComparison.OrdinalIgnoreCase);
         }
         // I pezzi del gioco aperti adesso. Si legge solo il nome e la cartella: nel gioco non si entra.
+        static readonly int Here = Process.GetCurrentProcess().SessionId; // solo i programmi di chi sta usando OkCapo, non quelli di un altro utente rimasto collegato
         public HashSet<int> Pids()
         {
             if (Source == "FiveM") return PidsOf("fivem"); if (Source == "Roblox") return PidsOf("roblox"); if (Source == "Minecraft") return PidsOf("minecraft"); var l = new HashSet<int>(); if (string.IsNullOrEmpty(Folder)) return l;
-            var root = Native.RealFolder(Folder).TrimEnd('\\') + "\\"; foreach (var p in Process.GetProcesses()) using (p) { var path = PathOf(p.Id); if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) l.Add(p.Id); } return l;
+            var root = Native.RealFolder(Folder).TrimEnd('\\') + "\\"; foreach (var p in Process.GetProcesses()) using (p) { if (p.SessionId != Here) continue; var path = PathOf(p.Id); if (path != null && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) l.Add(p.Id); } return l;
         }
         public static HashSet<int> PidsOf(string kind)
         {
             var l = new HashSet<int>(); var java = new HashSet<int>(); Func<string, string, bool> starts = (n, x) => n.StartsWith(x, StringComparison.OrdinalIgnoreCase);
             foreach (var p in Process.GetProcesses()) using (p)
                 {
-                    string n = p.ProcessName; if (kind == "minecraft" && (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase))) java.Add(p.Id); if (kind == "java" && (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase)) && Native.Windows(new[] { p.Id }).Count > 0) l.Add(p.Id);
+                    if (p.SessionId != Here) continue; string n = p.ProcessName; if (kind == "minecraft" && (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase))) java.Add(p.Id); if (kind == "java" && (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase)) && Native.Windows(new[] { p.Id }).Count > 0) l.Add(p.Id);
                     if (kind == "fivem" && starts(n, "FiveM") || kind == "roblox" && starts(n, "RobloxPlayer") || kind == "minecraft" && starts(n, "Minecraft.Windows") || kind == "fortnite" && starts(n, "FortniteClient") || kind == "rocketleague" && starts(n, "RocketLeague") || kind == "cs2" && n.Equals("cs2", StringComparison.OrdinalIgnoreCase)) l.Add(p.Id); // Roblox Studio non e il gioco
                 }
             foreach (var id in java) if (Native.Windows(new[] { id }).Any(w => Native.TitleOf(w).IndexOf("Minecraft", StringComparison.OrdinalIgnoreCase) >= 0)) l.Add(id); // Java serve anche ad altro: conta il titolo della finestra
@@ -312,7 +315,13 @@ namespace OkCapoApp
         static IEnumerable<Game> Mine()
         {
             return Store.Pref("giochi", "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).Where(File.Exists)
-                .Select(x => new Game { Id = "mio:" + x.ToLowerInvariant(), Title = Name(x), Source = "Aggiunto da te", Folder = Path.GetDirectoryName(x), Launch = x });
+                .Select(x => new Game { Id = "mio:" + x.ToLowerInvariant(), Title = Name(x), Source = OfRiot(x) ? "Riot" : "Aggiunto da te", Folder = Path.GetDirectoryName(x), Launch = x });
+        }
+        // Un gioco Riot aggiunto a mano resta un gioco Riot: non si guarda e non si misura.
+        internal static bool OfRiot(string x)
+        {
+            if (x.IndexOf(@"\Riot Games\", StringComparison.OrdinalIgnoreCase) >= 0 || Regex.IsMatch(Path.GetFileName(x), "^(VALORANT|LeagueClient|League of Legends|RiotClient|2XKO)", RegexOptions.IgnoreCase)) return true;
+            try { return (FileVersionInfo.GetVersionInfo(x).CompanyName ?? "").StartsWith("Riot Games", StringComparison.OrdinalIgnoreCase); } catch (Exception) { return false; }
         }
         static string Name(string exe) { var d = FileVersionInfo.GetVersionInfo(exe).FileDescription; return string.IsNullOrWhiteSpace(d) ? Path.GetFileNameWithoutExtension(exe) : d.Trim(); }
         public static void AddMine(string exe)
@@ -329,6 +338,7 @@ namespace OkCapoApp
     {
         public static string SettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CitizenFX", "gta5_settings.xml");
         public static string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiveM", "FiveM.exe");
+        public static string Crashes { get { return Path.Combine(Path.GetDirectoryName(Exe), "FiveM.app", "crashes"); } }
         public const string Id = "fivem-grafica";
         static readonly Encoding Bytes = Encoding.GetEncoding(28591); // un byte = un carattere: il resto del file resta identico
 

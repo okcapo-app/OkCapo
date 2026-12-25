@@ -19,6 +19,7 @@ namespace OkCapoApp
             var had = Drs.Own; int before = Drs.Profiles(); f.Note("profili NVIDIA: " + before);
             if (before > 0)
             {
+                if (Drs.Exists("Prova finta")) { Drs.Wipe("Prova finta"); before = Drs.Profiles(); f.Note("tolto l'avanzo di una prova interrotta"); }
                 var exes = new List<string> { "OkCapoProvaFinta1.exe", "OkCapoProvaFinta2.exe" }; Drs.Own = id => id == "prova-nv" ? exes.ToList() : had(id); Func<Mod> mod = () => Drs.For("prova-nv", "Prova finta", null);
                 try
                 {

@@ -70,7 +70,7 @@ namespace OkCapoApp
     public class Session : IDisposable
     {
         readonly FpsMeter meter; readonly Witness eye; readonly Brake brake = new Brake(); readonly Game game; volatile ICollection<int> pids;
-        public static bool Wanted(Game g) { return g != null && g.Source != "Riot" && Permit.On && Store.Pref("misura-fps", "") == "si"; }
+        public static bool Wanted(Game g) { return g != null && !g.IsRiot && Permit.On && Store.Pref("misura-fps", "") == "si"; }
         Session(Game g, ICollection<int> p) { game = g; pids = p; meter = new FpsMeter { Quiet = true, Only = x => pids.Contains(x) && Hush.Front() == x }; eye = new Witness { Game = () => pids }; }
         // Solo se si puo senza chiedere niente: il guardiano non fa mai comparire conferme.
         public static Session Begin(Game g, ICollection<int> p)

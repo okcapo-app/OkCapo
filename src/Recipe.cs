@@ -51,7 +51,7 @@ namespace OkCapoApp
             return new[] { "Diventa su misura dopo una partita", "Accendi “Misura gli FPS” e gioca qualche minuto: ti dico quali voci contano sul tuo PC." + (heavy ? " In questo gioco di solito frena il processore." : "") };
         }
         // Grafica di FiveM gia tutta al minimo: niente consigli su cose gia fatte.
-        public static string[] Lowest(string state) { return new[] { "La grafica è già tutta al minimo", state == "scheda" ? "Qui ti frena la scheda video: resta solo da abbassare la risoluzione." : "Dal menu non c'è altro da togliere. Adesso si guadagna chiudendo i programmi pesanti, e nei server meno pieni." }; }
+        public static string[] Lowest(string state) { return new[] { "La grafica è già tutta al minimo", state == "scheda" ? "Qui ti frena la scheda video, e dal menu non c'è altro da togliere." : "Dal menu non c'è altro da togliere. Adesso si guadagna chiudendo i programmi pesanti, e nei server meno pieni." }; }
         // Il pezzo da cambiare, solo se quasi tutte le partite dicono la stessa cosa.
         public static string[] Upgrade(IList<FpsResult> past)
         {

@@ -97,7 +97,7 @@ namespace OkCapoApp
             if (!Profile.Exists) { Profile.Create("Prova", "prova-di-oggi", true); Profile.Use = "gioco"; Profile.Wants = new HashSet<string> { "fps", "avvio", "spazio" }; Profile.Plays = new HashSet<string> { "fivem" }; Profile.Finished = true; }
             if (only == "finto") { Inside(false); await Quiet(); await Fake(f); return; }
             if (only == "colori") { Inside(false); await Quiet(); await Colours(f); return; }
-            if (only == "nuovo") { await News(f); return; } if (only == "versione") { await Newest(f); return; } if (only == "potenza") { await Strength(f); return; }
+            if (only == "nuovo") { await News(f); return; } if (only == "versione") { await Newest(f); return; } if (only == "potenza") { await Strength(f); return; } if (only == "chiusure") { await Rounds(f); return; }
             if (only == "bios") { await BiosTour(f); return; } if (only == "partita") { await PlayTour(f); return; }
             if (only == "schermi" || only == "fermate" || only == "piano") { await Window(f, only); return; }
             if (only == "icona") { Icon_(f); return; }
@@ -196,7 +196,7 @@ namespace OkCapoApp
             // una partita finta: niente gioco avviato, niente conferma di Windows
             var g = new Game { Id = "finta", Title = "Partita di prova", Source = "Aggiunto da te", Folder = Path.Combine(Path.GetTempPath(), "okcapo-non-esiste"), Launch = "x" }; await Prepare(g, new List<HeavyApp>(), false, true); await Quiet(); f.Check("preparato: partita in corso", playing && boosted && Turbo.Mine); await f.Shot("62-in-corso");
             await Prepare(g, new List<HeavyApp>(), false, true); f.Check("due volte non si puo", playing); var res = await StopPlaying(); f.Check("rimesso normale", !playing && !Turbo.Mine && res == null && !File.Exists(Path.Combine(Store.Dir, "efficienza.txt")));
-            using (var other = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\OkCapoInGioco")) { await Prepare(g, new List<HeavyApp>(), false, true); f.Check("se segue il guardiano non si raddoppia", !playing && status.Text.StartsWith("Il guardiano")); Go("gioca"); await Quiet(); await f.Shot("63-guardiano"); }
+            using (var other = new EventWaitHandle(false, EventResetMode.ManualReset, Turbo.Name)) { await Prepare(g, new List<HeavyApp>(), false, true); f.Check("se segue il guardiano non si raddoppia", !playing && status.Text.StartsWith("Il guardiano")); Go("gioca"); await Quiet(); await f.Shot("63-guardiano"); }
             await Prepare(new Game { Id = "riot:valorant", Title = "VALORANT", Source = "Riot", Launch = "x" }, new List<HeavyApp>(), true, false); f.Check("con Valorant non si misura", !playing && meter == null);
             await Prepare(new Game { Id = "rotto", Title = "Gioco rotto", Source = "Aggiunto da te", Launch = @"C:\non\esiste.exe" }, new List<HeavyApp>(), true, true); f.Check("gioco che non parte: tutto rimesso e detto", !playing && !Turbo.Mine && status.Text.Contains("non si è aperto"));
             f.Check("con questa partita niente misura e niente pausa", !Napping); Measure = true; f.Check("con la misura anche la pausa dei servizi", Napping); Napping = false; f.Check("si puo spegnere da sola", !Napping && Measure); Measure = false;

@@ -54,7 +54,7 @@ namespace OkCapoApp
                 Toggle("Misura gli FPS", Measure, on => { Measure = on; return null; }, () => Measure, on => on ? "Alla prossima partita misuro gli FPS." : "Non misuro gli FPS."));
             Row(mode, "Misura ogni partita da sola", "Windows ti chiede la conferma una volta sola, adesso, poi mai più. Chiedo solo il permesso di vedere quale programma disegna immagini e quando: niente file, niente password. Vale anche per gli altri programmi che apri tu. Con “Parti da solo” misuro anche a finestra chiusa. Se lo spegni, Windows torna com'era.",
                 Toggle("Misura ogni partita da sola", Permit.On, on => { if (on) { Permit.Give(); Measure = true; } else Permit.Take(); Win.Dispatcher.BeginInvoke(new Action(() => { if (Here == "mentre") Go("mentre"); })); return null; }, () => Permit.On, on => on ? "Fatto: da adesso misuro ogni partita senza chiedere niente." : "Fatto: il permesso è stato tolto. La misura torna a chiedere la conferma."));
-
+            WireRow(mode);
             Row(mode, "Servizi in pausa", "Ferma i programmi che cercano aggiornamenti e altri servizi inutili mentre giochi. Ripartono quando esci. Quelli che i server FiveM controllano restano sempre accesi. Serve la conferma di Windows quando avvii il gioco.",
                 Toggle("Servizi in pausa", Napping, on => { Napping = on; return null; }, () => Napping, on => on ? "Dalla prossima partita alcuni servizi vanno in pausa." : "I servizi restano accesi."));
 
@@ -115,12 +115,12 @@ namespace OkCapoApp
             thieves = all.Where(b => bare(b.Name).StartsWith("MsMpEng", StringComparison.OrdinalIgnoreCase) || !System_.IsMatch(bare(b.Name))).Select(b => (bare(b.Name).StartsWith("MsMpEng", StringComparison.OrdinalIgnoreCase) ? "l'antivirus" : bare(b.Name)) + " (" + b.Cpu.ToString("0", It) + "% del processore)").ToList(); Thief();
             if (thieves.Count > 0 && current != null) Store.SetPref("ladro|" + current.Id, thieves[0]);
         }
-        void Last(Panel p, Game g, List<FpsResult> past, string card)
+        void Last(Panel p, Game g, List<FpsResult> past, string card, bool said) // said = la pagella qui sopra ha gia detto i guai di questa partita
         {
             var c = Card(p, "I tuoi FPS"); var x = past[past.Count - 1]; string when = x.When.Date == DateTime.Today ? "oggi alle " + x.When.ToString("HH:mm", It) : x.When.ToString("d MMMM", It);
-            Row(c, x.Average.ToString("0", It) + " FPS di media, " + x.Low.ToString("0", It) + " nei momenti peggiori", "Partita di " + when + ", " + Math.Max(1, Math.Round(x.Seconds / 60)).ToString("0", It) + " minuti misurati, " + (x.Boost ? "con il PC preparato." : "senza preparare il PC.") + (x.Seconds < 480 ? " È una misura breve: nei primi minuti ci sono i caricamenti, che abbassano i momenti peggiori." : ""), null);
+            Row(c, x.Average.ToString("0", It) + " FPS di media, " + x.Low.ToString("0", It) + " nei momenti peggiori", "Partita " + (x.When.Date == DateTime.Today ? "di " : x.When.Day == 8 || x.When.Day == 11 ? "dell'" : "del ") + when + ", " + Math.Max(1, Math.Round(x.Seconds / 60)).ToString("0", It) + " minuti misurati, " + (x.Boost ? "con il PC preparato." : "senza preparare il PC.") + (x.Seconds < 480 ? " È una misura breve: nei primi minuti ci sono i caricamenti, che abbassano i momenti peggiori." : ""), null);
             Row(c, Brake.Title(x.State), Brake.Advice(x.State) + (x.Card >= 0 ? " Scheda video al " + x.Card + "%." : ""), g != null && (x.State == "processore" || x.State == "scheda" || x.State == "limite") ? Btn("Cosa cambiare", "Ghost", () => Go("dentro")) : null); if (x.State == "scheda" && g != null) TuningRow(c, g.Id, card);
-            if (!string.IsNullOrEmpty(x.Trouble)) Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(x.Trouble), Brake.TroubleAdvice(x.Trouble), null);
+            if (!said && !string.IsNullOrEmpty(x.Trouble)) Row(c, Icon("\uE7BA", 18, "Warn"), Brake.TroubleTitle(x.Trouble), Brake.TroubleAdvice(x.Trouble), null);
             var jerk = g == null ? null : StutterReport.Load(g.Id); if (jerk != null) { Row(c, jerk.All.Count == 0 ? Icon("\uE73E", 18, "Good") : Icon("\uE7BA", 18, "Warn"), jerk.Title, jerk.Detail, null); var tip = jerk.Advice; if (tip != null) Row(c, tip[0], tip[1], null); }
             var buy = Recipe.Upgrade(past); if (buy != null) Row(c, buy[0], buy[1], null);
             var lad = Store.Pref("ladro|" + (g == null ? "" : g.Id), ""); if (lad.Length > 0) Row(c, "In sottofondo lavorava " + lad, lad.StartsWith("l'antivirus") ? "Stava controllando i file. Se succede spesso mentre giochi, lascialo finire prima." : "È stato il programma più pesante mentre giocavi. Chiuderlo prima ti dà più FPS.", null);
@@ -149,15 +149,15 @@ namespace OkCapoApp
                      t.Touched ? Btn("Rimetti com'era", "Ghost", async () => { await Task.Run(() => FiveM.Graphics().Restore()); Go("gioca"); Say("Grafica di FiveM rimessa com'era.", true); }) : null));
         }
         // Con gli antitrucchi piu severi non si misura: nessuno ha mai detto se e permesso, quindi non si rischia.
-        static bool Shy(Game g) { return g != null && g.Source == "Riot"; }
+        static bool Shy(Game g) { return g != null && g.IsRiot; }
         // close = null: li sceglie Sweep, lontano dalla finestra. boost = prepara il PC. Senza, misura soltanto: serve a sapere quanto aiuta davvero.
         async Task Prepare(Game g, List<HeavyApp> close, bool launch, bool boost)
         {
-            if (playing) return; guarded = Turbo.Elsewhere; if (guarded && boost) { Say("Il guardiano sta già seguendo una partita.", null); return; }
+            if (playing) return; if (ending) { Say("Sto finendo i conti della partita di prima. Riprova tra un attimo.", null); return; } guarded = Turbo.Elsewhere; if (guarded && boost) { Say("Il guardiano sta già seguendo una partita.", null); return; }
             var stuck = new List<string>(); long before, after, tot; Native.Memory(out tot, out before); procBefore = Process.GetProcesses().Length; string note = ""; DropMeter(); gamePids = new HashSet<int>(); brake = new Brake(); thieves.Clear(); looks = 0; Store.SetPref("ladro|" + g.Id, null);
             bool count = !Shy(g) && (Measure || !boost), rest = boost && Napping; if (Shy(g)) { if (!boost) return; note = " Gli FPS qui non li misuro: l'antitrucchi di Riot è molto severo."; } if (count || rest) { if (rest || !Permit.On) Say("Windows ti chiede una conferma: premi Sì.", null); var m = new FpsMeter { Counts = count, Rests = rest, Only = pid => gamePids.Contains(pid) && Hush.Front() == pid }; try { await Task.Run(() => m.Start()); meter = m; if (count) { witness = new Witness { Game = () => gamePids }; witness.Start(); } } catch (Friendly e) { m.Dispose(); if (!boost) { Say(e.Message, false); return; } note = " " + e.Message; } }
             swept = false; Sweep.Fresh(); var asked = close ?? await Task.Run(() => Sweep.For(g)); close = await Task.Run(() => Sweep.Quiet(asked, true)); var calls = asked.Except(close).Select(a => a.Title).ToArray(); if (calls.Length > 0) note += " In chiamata, quindi " + (calls.Length == 1 ? "resta aperto: " : "restano aperti: ") + string.Join(", ", calls) + "."; foreach (var a in close) { Say("Chiudo " + a.Title + "…", null); var app = a; if (await Task.Run(() => Sweep.Close(new[] { app }, Sweep.Again).Count > 0)) swept = true; else if (app.Names.Length == 0 || app.IsRunning && Sweep.Shown(app)) stuck.Add(app.Title); }
-            playing = true; boosted = boost; gameSeen = false; missed = 0; current = g; Game.Played(g.Id); if (boost) { bool quiet = Quieter; await Task.Run(() => Turbo.Start(gamePids, quiet)); } Watch();
+            playing = true; boosted = boost; gameSeen = false; missed = 0; current = g; Game.Played(g.Id); if (boost) { bool quiet = Quieter; await Task.Run(() => Turbo.Start(gamePids, quiet)); } else if (!guarded) guarded = !await Task.Run(() => Turbo.Hold()); Watch(); // solo misura: il posto si prende lo stesso, cosi il guardiano non prepara il PC per conto suo
             Native.Memory(out tot, out after); var place = Here; Exception bad = null; if (launch) try { g.Start(); Store.Log("Avviato: " + g.Title); } catch (Exception e) { bad = e; }
             if (bad != null) { await StopPlaying(); Go("gioca"); Say(g.Title + " non si è aperto, e ho rimesso tutto normale. " + Plain(bad), false); return; }
             if (place == "gioca") Go("gioca"); string freed = after - before > 50L * 1048576 ? " Memoria liberata: " + Size(after - before) + "." : "";
@@ -165,11 +165,17 @@ namespace OkCapoApp
             else Say((launch ? g.Title + " si sta aprendo. Puoi chiudere questa finestra: continuo a lavorare vicino all'orologio." : "PC pronto per giocare.") + freed + note, note.Length == 0);
         }
         void DropMeter() { var w = witness; witness = null; if (w != null) w.Dispose(); var m = meter; meter = null; liveText = null; if (live != null) live.Stop(); if (m != null) Task.Run(() => m.Dispose()); }
-        async Task<FpsResult> StopPlaying()
+        bool ending; // si stanno tirando le somme: una partita nuova aspetta
+        DateTime endingAt; Task<FpsResult> sums; // chi chiede di finire mentre si sta gia finendo aspetta lo stesso conto
+        Task<FpsResult> StopPlaying() { return ending ? sums : (sums = StopNow()); }
+        async Task<FpsResult> StopNow() { ending = true; endingAt = DateTime.Now; try { return await Finish(); } finally { ending = false; } }
+        async Task<FpsResult> Finish()
         {
-            playing = false; bool seen = gameSeen; gameSeen = false; if (watch != null) watch.Stop(); FpsResult r = null; var m = meter; var g = current;
-            if (m != null && g != null) try { var b = brake; var eye = witness; bool did = boosted || guarded; r = await Task.Run(() => Session.Keep(m, b, eye, g, did)); } catch (Exception e) { Plain(e); r = null; }
-            DropMeter(); if (boosted) await Task.Run(() => Turbo.Stop()); boosted = false; if (swept) { swept = false; await Task.Run(() => Sweep.Reopen()); } return r;
+            playing = false; bool seen = gameSeen; gameSeen = false; if (watch != null) watch.Stop(); FpsResult r = null; var m = meter; var g = current; bool did = boosted || guarded;
+            // Prima il PC torna normale, poi si fanno i conti: possono volerci un paio di secondi.
+            if (Turbo.Mine) await Task.Run(() => Turbo.Stop()); boosted = false;
+            if (m != null && g != null) try { var b = brake; var eye = witness; r = await Task.Run(() => Session.Keep(m, b, eye, g, did)); } catch (Exception e) { Plain(e); r = null; }
+            DropMeter(); if (swept) { swept = false; await Task.Run(() => Sweep.Reopen()); } told = null; var rd = round; round = null; if (rd != null) try { told = await Task.Run(() => rd.End()); } catch (Exception e) { Plain(e); } return r;
         }
         void Watch()
         {
@@ -182,10 +188,11 @@ namespace OkCapoApp
             try
             {
                 var g = current; var pids = g == null ? new HashSet<int>() : await Task.Run(() => g.Pids()); if (!playing) return; if (pids.Count > 0) gamePids = pids;
-                if (pids.Count > 0) { gameSeen = true; missed = 0; }
+                if (pids.Count > 0) { if (!gameSeen && !guarded && round == null) { var rd = await Task.Run(() => Round.Begin(g)); if (!playing || round != null) { if (rd != null) rd.Dispose(); return; } round = rd; } gameSeen = true; missed = 0; }
                 else if (gameSeen && ++missed >= 3) { missed = 0; bool timed = meter != null; var r = await StopPlaying(); // tre sguardi a vuoto: alcuni giochi si riaprono da soli
-                    var jerks = r == null ? null : StutterReport.Load(g.Id); FinishNear(r == null ? g.Title + " è chiuso: tutto è tornato normale." : g.Title + ": " + r.Average.ToString("0", It) + " FPS di media. " + (jerks == null ? "" : jerks.Title + ". ") + "Tocca qui per i dettagli."); if (Here == "gioca") Go("gioca"); Say(g.Title + " è chiuso: tutto è tornato normale." + (r != null ? " " + r.Average.ToString("0", It) + " FPS di media, " + r.Low.ToString("0", It) + " nei momenti peggiori." : timed ? " La partita è durata troppo poco per misurarla." : ""), true); return; }
-                var b = brake; bool look = meter != null && meter.Counts && gamePids.Contains(Hush.Front()); await Task.Run(() => { if (boosted) Turbo.Refresh(gamePids); if (look && b != null) b.Look(); Force.Watch(g, gamePids); }); await LookForThieves();
+                    var jerks = r == null ? null : StutterReport.Load(g.Id); string shut = told == null ? null : told.Short; if (told != null && told.Crash != null) { FinishNear(shut); if (Here == "gioca") Go("gioca"); Say(told.Crash.Title(g.Title) + ". " + told.Crash.Why + " Il resto è tornato normale.", false); return; }
+                    FinishNear(r == null ? (shut == null ? "" : shut + " ") + g.Title + " è chiuso: tutto è tornato normale." : g.Title + ": " + r.Average.ToString("0", It) + " FPS di media. " + (jerks == null ? "" : jerks.Title + ". ") + (shut == null ? "" : shut + " ") + "Tocca qui per i dettagli."); if (Here == "gioca") Go("gioca"); Say(g.Title + " è chiuso: tutto è tornato normale." + (r != null ? " " + r.Average.ToString("0", It) + " FPS di media, " + r.Low.ToString("0", It) + " nei momenti peggiori." : timed ? " La partita è durata troppo poco per misurarla." : ""), true); return; }
+                var b = brake; var rn = round; bool look = meter != null && meter.Counts && gamePids.Contains(Hush.Front()); await Task.Run(() => { if (boosted) Turbo.Refresh(gamePids); if (look && b != null) b.Look(); if (rn != null) rn.Look(); Force.Watch(g, gamePids); }); await LookForThieves();
             }
             catch (Exception e) { Plain(e); }
             finally { watching = false; }

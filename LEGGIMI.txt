@@ -61,6 +61,12 @@ NEI GIOCHI
   non c'era niente di strano, te lo dice.
 - Trova gli scatti: ti dice quando il gioco si è fermato e quale programma lavorava in quel momento.
   Se non c'entra nessuno te lo dice: di solito sono il gioco o il server.
+- "La pagella": a fine partita, in poche righe, cosa non andava e cosa fare. La trovi in Gioca: "Tutti i
+  dettagli", o "Com'è andata" se non misuri gli FPS.
+- Se un gioco si chiude da solo ti spiega dove si è fermato, leggendo quello che hanno scritto Windows e
+  FiveM. Se il PC si spegne di colpo mentre giochi, alla riaccensione te lo dice.
+- "Guarda anche la rete": ti dice se i guai venivano dal PC, da casa tua o dalla linea. Parte spenta. Se la
+  accendi manda, solo mentre giochi, un segnale piccolissimo ogni due secondi al router e a internet.
 - Portatili: gioca con il suo caricatore attaccato. OkCapo ti avvisa se vai a batteria e ti dice dove si
   trova la modalità Prestazioni della tua marca.
 - Mentre giochi puoi chiudere la finestra: OkCapo resta accesa vicino all'orologio, e alla fine ti dice
@@ -86,13 +92,16 @@ COSA NON FA
   manda solo un numero a caso, la versione, se hai un profilo, i giorni e i minuti d'uso. Mai nickname,
   password o dati del PC. Se la lasci vuota funziona tutto lo stesso, e puoi cambiare idea nelle
   Impostazioni: quello che era stato mandato viene cancellato.
-- La prova della rete parte solo se la premi tu.
+- La prova della rete parte solo se la premi tu, e la rete durante la partita solo se la accendi.
 - Non spegne protezioni, non cancella foto o documenti, non chiede password di altri siti.
 - Non promette miracoli: se un PC è già a posto, te lo dice.
 
 
 COME SI TOGLIE
 Se l'hai installato: Impostazioni di OkCapo, poi "Disinstalla". Oppure da App installate di Windows.
+Il profilo, le partite e i valori di prima restano sul PC. Se vuoi togliere anche quelli: prima annulla le
+modifiche dalla Cronologia e spegni "Conta anche me", poi disinstalla, apri una cartella qualsiasi, scrivi in
+alto %LOCALAPPDATA%, premi Invio e metti la cartella OkCapo nel Cestino.
 Se non l'hai installato: metti la cartella nel Cestino.
 Prima, se vuoi, annulla le modifiche dalla Cronologia.
 

@@ -41,6 +41,7 @@ namespace OkCapoApp
             Action look = async () => { try { int i = Scanner.Checks.FindIndex(c => c.Id == s[0]); Go("pc"); if (last == null) await StartScan(); if (last != null && Here == "pc" && i >= 0) Reveal(i); } catch (Exception e) { Plain(e); } }; Func<Todo> held = () => new Todo { Title = s[2], Info = s[3], Button = "Come si fa", Go = look };
             if (lever && s[0] == "salute-dischi") l.Add(held());
             int juice = Juice.State; if (juice != 0) l.Add(new Todo { Title = Juice.Title(juice), Info = Juice.Why(juice), Button = "Ricontrolla", Go = () => Go("gioca") });
+            var shut = Fresh_(g.Id); if (shut != null) l.Add(new Todo { Title = shut.Title(g.Title), Info = shut.Why, Button = "Cosa fare", Go = () => Go("partita") });
             if (last == null && Store.Pref("voto", "").Length == 0) l.Add(new Todo { Title = "Controlla il PC", Info = "Pochi secondi: guardo se qualcosa frena i giochi. Non cambio niente.", Button = "Controlla", Go = () => Go("pc") });
             if (w.Boost.Wrong) l.Add(new Todo { Title = g.Title + " usa la scheda video sbagliata", Info = "Disegna con quella integrata, che è molto più lenta. Lo dico a Windows: vale dalla prossima volta che lo apri.", Button = "Sistema", Fix = () => { Force.Strong(g.Id, g.Title).Set(true); Force.Settle(g.Id); return "Fatto. Se il gioco è aperto, chiudilo e riaprilo."; } });
             if (lever && s[0] != "salute-dischi" && pts >= 4) l.Add(held());
@@ -62,6 +63,7 @@ namespace OkCapoApp
             }
             var rest = new StackPanel(); right.Children.Add(rest); foreach (var x in l.Skip(1).Take(2)) { var y = x; Link_(rest, "\uE7BA", "Now", y.Title, null, null, y.Go ?? (() => Go("dentro"))); }
             Link_(rest, "\uE9F5", "Text", w.Procs + " processi aperti", w.Thief.Length > 0 ? "Mentre giocavi lavorava " + w.Thief : null, "riduci", () => Go("mentre"));
+            Link_(rest, "\uE962", "Text", "Input lag", "Quanto ritardo hanno i comandi, e la prova del mouse", null, () => Go("ritardo"));
             if (ok.Count > 0) { var row = new DockPanel { Margin = Gap(0, 14, 0, 0) }; var tick = Icon("\uE73E", 15, "Good"); tick.Width = 38; tick.TextAlignment = TextAlignment.Left; tick.VerticalAlignment = VerticalAlignment.Top; tick.Margin = Gap(0, 3, 0, 0); row.Children.Add(tick); row.Children.Add(T("A posto: " + string.Join(", ", ok.ToArray()) + ".", 14.5, "Muted", false)); right.Children.Add(row); }
         }
 
@@ -96,7 +98,7 @@ namespace OkCapoApp
         void Promise(Panel p)
         {
             var all = new[] {
-                new[] { "\uE7B3", "Guardo", "I componenti, le impostazioni di Windows, i programmi aperti e i giochi installati. Resta tutto sul tuo PC." },
+                new[] { "\uE7B3", "Guardo", "I componenti, le impostazioni di Windows, i programmi aperti, i giochi installati e gli errori che Windows e FiveM si scrivono quando un gioco si chiude. Resta tutto sul tuo PC." },
                 new[] { "\uE70F", "Cambio solo quello che scegli tu", "Impostazioni di Windows, della scheda video, di FiveM e Minecraft. Prima di ogni modifica salvo com'era." },
                 new[] { "\uE72E", "Non tocco mai", "Password, foto e documenti. Antivirus, antitrucchi, i processi di FiveM e i servizi che i server controllano. Non entro mai in un gioco aperto." },
                 new[] { "\uE7A7", "Si torna indietro", "Le impostazioni che cambio sono in Altro, Cronologia, e si annullano da lì. OkCapo si toglie da Impostazioni. Solo i file inutili che scegli di cancellare non tornano." } };

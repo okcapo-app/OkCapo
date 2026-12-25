@@ -157,7 +157,7 @@ namespace OkCapoApp
             Row(me, Profile.Nick, "Il profilo sta solo su questo PC.", Btn("Rifai le domande", "Ghost", () => { Profile.Finished = false; Questions(0); }));
             Row(me, "Resta collegato", "Se lo spegni, OkCapo chiede la password ogni volta che si apre.", Toggle("Resta collegato", Profile.StayIn, on => { Profile.StayIn = on; return null; }, () => Profile.StayIn, on => on ? "Non chiederò più la password." : "La prossima volta chiederò la password."));
             var priv = Card(p, "Cosa esce dal tuo PC");
-            Row(priv, Tally.On ? "Solo il conteggio" : "Nessun dato", (Tally.On ? "Mando un numero a caso, la versione, i giorni e i minuti d'uso. Nient'altro. " : "OkCapo non manda i tuoi dati a nessuno. ") + "Se l'avviso di versione nuova è acceso, una volta al giorno chiedo alla pagina di OkCapo su GitHub qual è l'ultima, senza dire niente del PC: GitHub vede il tuo indirizzo internet, come ogni sito. " + "Il test della rete parte solo se lo premi. Altri pulsanti aprono pagine di Windows o siti ufficiali, sempre quando li premi tu.", null); CountRow(priv);
+            Row(priv, Tally.On ? "Solo il conteggio" : "Nessun dato tuo", (Tally.On ? "Mando un numero a caso, la versione, se hai un profilo, i giorni e i minuti d'uso. Nient'altro. " : "OkCapo non manda i tuoi dati a nessuno. ") + "Se l'avviso di versione nuova è acceso, una volta al giorno chiedo alla pagina di OkCapo su GitHub qual è l'ultima, senza dire niente del PC: GitHub vede il tuo indirizzo internet, come ogni sito. " + "Il test della rete parte solo se lo premi. " + (Wire.On ? "“Guarda anche la rete” è accesa: mentre giochi, ogni due secondi, un segnale vuoto va al tuo router e uno a Cloudflare, e a Google se il primo non risponde bene. Si spegne in “Mentre giochi”. " : "") + "Altri pulsanti aprono pagine di Windows o siti ufficiali, sempre quando li premi tu.", null); CountRow(priv);
             Row(priv, "Cosa tocco e cosa no", "Cosa guardo, cosa posso cambiare e cosa non tocco mai.", Btn("Leggi", "Ghost", async () => { var said = new StackPanel(); Promise(said); await Ask("Cosa tocco e cosa no", said, "Ho capito", false, null); }));
             Row(priv, "Il diario e i valori di prima", "Sono file di testo in una cartella del tuo profilo.", Btn("Apri la cartella", "Ghost", () => { Directory.CreateDirectory(Store.Dir); Launch(Store.Dir); }));
             var about = T("OkCapo " + typeof(Installer).Assembly.GetName().Version.ToString(2) + ". Fatto per gli amici, gratis.", 13, "Muted", false); p.Children.Add(about);
@@ -181,13 +181,13 @@ namespace OkCapoApp
         {
             int changes = Store.All().Select(k => k.Id).Distinct().Count();
             if (changes > 0 && !await Ask("Prima di togliere OkCapo", (changes == 1 ? "C'è una modifica ancora attiva." : "Ci sono " + changes + " modifiche ancora attive.") + " Restano come sono. Se vuoi annullarle, fallo prima in Cronologia.", "Continua", false)) return;
-            if (!await Ask("Disinstallo OkCapo?", "Tolgo il guardiano, i collegamenti e la copia installata." + (Permit.On ? " Windows ti chiede una conferma: serve a togliere il permesso della misura." : "") + " Il profilo e l'elenco delle modifiche restano, così se lo rimetti puoi ancora annullarle.", "Disinstalla", true)) return;
+            if (!await Ask("Disinstallo OkCapo?", "Tolgo il guardiano, i collegamenti e la copia installata." + (Permit.On ? " Windows ti chiede una conferma: serve a togliere il permesso della misura." : "") + " Il profilo, le partite e l'elenco delle modifiche restano, così se lo rimetti puoi ancora annullarle.", "Disinstalla", true)) return;
             await Task.Run(() => Installer.Remove()); if (Installer.RunningInstalled) { await Ask("Quasi finito", "Un programma aperto non può cancellare se stesso. Adesso OkCapo si chiude e ti apro la cartella: metti “OkCapo” nel Cestino.", "Va bene", false); Installer.ShowLeftover(); Win.Close(); return; } Go("impostazioni"); Say("OkCapo è stato tolto dal menu Start e dal desktop.", true);
         }
         // All'apertura: rimette a posto cio che era rimasto lento dopo una chiusura improvvisa.
         void Announce()
         {
-            Task.Run(() => { try { Turbo.Recover(); } catch (Exception e) { Plain(e); } try { string told = Guard.ByDefault(); Guard.Repair(); if (told != null) Win.Dispatcher.BeginInvoke(new Action(() => Say(told, true))); } catch (Exception e) { Plain(e); } LookForNew(); });
+            Task.Run(() => { string back = null; Matches.Honest(); try { Turbo.Recover(); back = Round.Back(Round.Recover()); } catch (Exception e) { Plain(e); } try { string told = Guard.ByDefault(); Guard.Repair(); if (back != null) told = back; if (told != null) Win.Dispatcher.BeginInvoke(new Action(() => Say(told, true))); } catch (Exception e) { Plain(e); } LookForNew(); });
         }
     }
 }

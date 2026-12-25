@@ -38,8 +38,8 @@ namespace OkCapoApp
                         Wants = new[] { Top("renderDistance", 12, "distanza di visione"), Top("simulationDistance", 8, "distanza di simulazione"), At("enableVsync", "false", "V-Sync"), At("entityShadows", "false", "ombre dei mob"), At("renderClouds", "\"false\"", "nuvole"), Top("biomeBlendRadius", 2, "sfumatura dei biomi"), Most("entityDistanceScaling", 1, "distanza dei mob") } });
                 }
                 else if (game == "fivem")
-                    l.Add(new GameFile { File_ = Path.Combine(Roaming, @"CitizenFX\fivem.cfg"), Title = "FiveM", Shape = Client, Busy = "fivem", Info = "Sono due voci di FiveM che quasi nessuno conosce. Una spenta mette un tetto fisso di 188 FPS e può dare scatti; l'altra, se accesa, rende più lente le schermate del server.",
-                        Wants = new[] { At("game_useSynchronousAudio", "true", "tetto di 188 FPS"), At("nui_useInProcessGpu", "false", "freno alle schermate del server") } });
+                    l.Add(new GameFile { File_ = Path.Combine(Roaming, @"CitizenFX\fivem.cfg"), Title = "FiveM", Shape = Client, Busy = "fivem", Info = "È una voce di FiveM che quasi nessuno conosce: se è spenta mette un tetto fisso di circa 188 FPS e può dare scatti.",
+                        Wants = new[] { At("game_useSynchronousAudio", "true", "tetto di 188 FPS") } }); // nui_useInProcessGpu non si tocca: dal 27/08/2024 FiveM la tiene accesa di partenza (commit d22616a). Vedi Mend.
                 else if (game == "roblox")
                 {
                     var dir = Path.Combine(Local, "Roblox"); int hz = 60; try { hz = Displays.All().Max(s => s.Hz); } catch (Friendly) { } int want = new[] { 60, 75, 120, 144, 165, 240 }.FirstOrDefault(x => x >= hz - 1); if (want == 0) want = 240;
@@ -64,7 +64,7 @@ namespace OkCapoApp
                 if (l.Count == 0 && (game.StartsWith("steam:") || game.StartsWith("epic:") || game.StartsWith("mio:"))) l.AddRange(Unreal(Game.All().FirstOrDefault(x => x.Id == game)).ToList());
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
-            foreach (var g in l) g.Id = "gioco|" + game + "|" + Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(g.File_))) + "|" + Path.GetFileName(Path.GetDirectoryName(g.File_)) + "|" + (uint)Hash(g.File_);
+            foreach (var g in l) { g.Id = "gioco|" + game + "|" + Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(g.File_))) + "|" + Path.GetFileName(Path.GetDirectoryName(g.File_)) + "|" + (uint)Hash(g.File_); Mend(g); }
             return l.Where(g => File.Exists(g.File_)).ToList();
         }
         static int Hash(string s) { unchecked { int h = 23; foreach (char c in s.ToLowerInvariant()) h = h * 31 + c; return h; } }
@@ -115,7 +115,7 @@ namespace OkCapoApp
         // I giochi fatti con Unreal scrivono tutti le stesse voci nello stesso posto: si leggono e basta.
         static IEnumerable<GameFile> Unreal(Game g)
         {
-            if (g == null || g.Source == "Riot" || string.IsNullOrEmpty(g.Folder) || !Directory.Exists(g.Folder)) yield break;
+            if (g == null || g.IsRiot || string.IsNullOrEmpty(g.Folder) || !Directory.Exists(g.Folder)) yield break;
             foreach (var d in Directory.GetDirectories(g.Folder).Take(60).Where(d => Directory.Exists(Path.Combine(d, @"Binaries\Win64")) && !Path.GetFileName(d).Equals("Engine", StringComparison.OrdinalIgnoreCase)).Take(4))
                 foreach (var sub in new[] { "WindowsClient", "Windows", "WindowsNoEditor" })
                 {
@@ -123,6 +123,8 @@ namespace OkCapoApp
                     yield return new GameFile { File_ = f, Title = g.Title, Shape = Ini, Busy = "", Info = "Sono le voci comuni dei giochi Unreal.", Wants = new[] { At("bUseVSync", "False", "V-Sync"), Top("sg.ShadowQuality", 1, "ombre"), Top("sg.GlobalIlluminationQuality", 1, "illuminazione"), Top("sg.ReflectionQuality", 1, "riflessi"), Top("sg.EffectsQuality", 1, "effetti"), Top("sg.PostProcessQuality", 1, "ritocchi dell\u0027immagine"), Top("sg.FoliageQuality", 1, "vegetazione"), Top("sg.ViewDistanceQuality", 1, "distanza visiva"), Top("sg.ShadingQuality", 1, "materiali"), Top("sg.TextureQuality", 2, "texture") } }; yield break;
                 }
         }
+        // Fino alla 4.3 OkCapo spegneva questa voce di FiveM, ed era un errore: a chi l'ha avuta spenta da noi si propone di riaccenderla, e l'annullo resta possibile.
+        internal static void Mend(GameFile g) { if (g.Busy == "fivem" && g.Shape == Client && Store.Find(g.Id, "nui_useInProcessGpu") != null) g.Wants = g.Wants.Concat(new[] { At("nui_useInProcessGpu", "true", "schermate dentro il gioco") }).ToArray(); }
         public Mod AsMod()
         {
             if (!Writes) return null; var slots = new List<Slot>();

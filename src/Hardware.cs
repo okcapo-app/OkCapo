@@ -307,7 +307,8 @@ namespace OkCapoApp
                 try
                 {
                     var use = Counters.Engines().GroupBy(d => Regex.Match(d.Key, @"luid_\w+?_\w+?_phys_\d+_eng_\d+").Value).Select(g => g.Sum(d => d.Value)).DefaultIfEmpty(0).Max();
-                    var heat = Heats().Where(h => h.Temp > 0).Select(h => h.Temp).DefaultIfEmpty(0).Max(); return new Load { Percent = (int)Math.Min(100, use), Temp = (int)Math.Round(heat) };
+                    // Dopo un aggiornamento del driver la scheda cambia numero: quella ricordata non c'e piu e va cercata di nuovo.
+                    var warm = Heats(); Main m = null; try { m = Biggest(); } catch (Exception) { } try { if (m != null && !warm.Any(h => h.Luid == m.Luid)) { var old = m; main = null; m = Biggest(); if (m == null) main = m = old; } } catch (Exception) { } var heat = warm.Where(h => h.Temp > 0 && (m == null || h.Luid == m.Luid)).Select(h => h.Temp).DefaultIfEmpty(0).Max(); return new Load { Percent = (int)Math.Min(100, use), Temp = (int)Math.Round(heat) };
                 }
                 catch (Exception) { way = 3; return null; }
             }
@@ -427,9 +428,12 @@ namespace OkCapoApp
         }
         static Mode Find(string name, int hz)
         {
-            Mode now; if (!Read(name, -1, out now)) throw new Friendly("Questo schermo non risponde più."); var l = Same(name, now).Where(m => Math.Abs((int)m.Hz - hz) <= 1).OrderBy(m => Math.Abs((int)m.Hz - hz)).ToList();
-            if (l.Count == 0) throw new Friendly("Lo schermo non offre più " + hz + " Hz a questa risoluzione."); var x = l[0]; x.Fields = 0x80000 | 0x100000 | 0x40000 | 0x400000; return x;
+            Mode now; if (!Read(name, -1, out now)) throw new Friendly("Questo schermo non risponde più."); var l = Same(name, now).Where(m => Math.Abs((int)m.Hz - hz) <= 1).OrderBy(m => Math.Abs((int)m.Hz - hz)).ThenBy(m => m.FixedOutput == now.FixedOutput ? 0 : 1).ToList();
+            if (l.Count == 0) throw new Friendly("Lo schermo non offre più " + hz + " Hz a questa risoluzione."); var x = l[0]; x.Fields = 0x80000 | 0x100000 | 0x40000 | 0x400000;
+            // Cambia solo la frequenza. Molti giocano con l'immagine allargata apposta: risoluzione e modo di riempire lo schermo restano i loro.
+            x.Width = now.Width; x.Height = now.Height; if (now.FixedOutput != 0) { x.FixedOutput = now.FixedOutput; x.Fields |= 0x20000000; } return x;
         }
+        internal static bool SameShape(string name, int hz) { Mode now; if (!Read(name, -1, out now)) return false; var x = Find(name, hz); return x.Width == now.Width && x.Height == now.Height && (now.FixedOutput == 0 ? (x.Fields & 0x20000000) == 0 : x.FixedOutput == now.FixedOutput); }
         static void Check(int rc) { if (rc != 0) throw new Friendly(rc == 1 ? "Per cambiare questo schermo Windows vuole un riavvio: non l'ho toccato." : "Lo schermo non ha accettato questa frequenza: è rimasto com'era."); }
         // In prova: non viene salvata, quindi dopo un riavvio torna comunque quella di prima.
 #if PROVA
@@ -552,7 +556,7 @@ namespace OkCapoApp
                 for (var e = r.ReadEvent(); e != null && l.Count < max; e = r.ReadEvent())
                     using (e)
                     {
-                        var x = new Event1 { When = e.TimeCreated ?? DateTime.MinValue, Id = e.Id, Source = e.ProviderName }; var d = new XmlDocument { XmlResolver = null }; d.LoadXml(e.ToXml());
+                        var x = new Event1 { When = e.TimeCreated ?? DateTime.MinValue, Id = e.Id, Source = e.ProviderName }; var d = new XmlDocument { XmlResolver = null }; d.LoadXml(Regex.Replace(e.ToXml(), @"[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]", " ")); // un carattere non ammesso non deve far perdere tutto il registro
                         foreach (XmlNode n in d.GetElementsByTagName("Data")) { x.Data.Add(n.InnerText); var a = n.Attributes == null ? null : n.Attributes["Name"]; if (a != null) x.Named[a.Value] = n.InnerText; } l.Add(x);
                     }
             return l;
