@@ -56,8 +56,8 @@ namespace OkCapoApp
             if (Shut != null) return Shut(); if (Closed()) return true;
             if (Names[0] == "steam")
             {
-                var exe = Convert.ToString(Reg.Get("HKCU", @"Software\Valve\Steam", "SteamExe"));
-                if (File.Exists(exe)) { using (Process.Start(exe, "-shutdown")) { } return Wait(15000); }
+                var exe = Shops.SteamHomes().Select(h => Path.Combine(h, "steam.exe")).FirstOrDefault(File.Exists);
+                if (exe != null) { using (Process.Start(exe, "-shutdown")) { } return Wait(15000); }
             }
             foreach (var w in Native.Windows(Pids())) Native.AskToClose(w);
             if (Wait(Gentle ? 6000 : 2500)) return true;
@@ -214,9 +214,9 @@ namespace OkCapoApp
         public static List<Game> All()
         {
             var l = new List<Game>(); lock (Shops.Skipped) Shops.Skipped.Clear(); Func<string, string> flat = f => string.IsNullOrEmpty(f) ? "" : f.TrimEnd((char)92) + (char)92;
-            foreach (var find in new Func<IEnumerable<Game>>[] { Cfx, Shops.Steam, Epic, Riot, Roblox, Craft }) try { l.AddRange(find()); } catch (Exception) { }
+            foreach (var find in new Func<IEnumerable<Game>>[] { Cfx, Shops.Steam, Epic, Riot, Roblox, Craft }) try { l.AddRange(find()); } catch (Exception e) { Shops.Skip("Negozio", find.Method.Name, "non si legge (" + e.GetType().Name + ")"); }
             // Lo stesso gioco preso da Steam o da Epic e spesso segnato anche da chi l'ha fatto: conta il primo.
-            foreach (var find in new Func<IEnumerable<Game>>[] { Shops.Xbox, Shops.Ubisoft, Shops.Ea, Shops.Blizzard, Shops.Gog, Shops.Rockstar }) try { foreach (var g in find()) if (!l.Any(x => flat(x.Folder).Length > 0 && (flat(g.Folder).StartsWith(flat(x.Folder), StringComparison.OrdinalIgnoreCase) || flat(x.Folder).StartsWith(flat(g.Folder), StringComparison.OrdinalIgnoreCase)))) l.Add(g); } catch (Exception) { }
+            foreach (var find in new Func<IEnumerable<Game>>[] { Shops.Xbox, Shops.Ubisoft, Shops.Ea, Shops.Blizzard, Shops.Gog, Shops.Rockstar }) try { foreach (var g in find()) if (!l.Any(x => flat(x.Folder).Length > 0 && (flat(g.Folder).StartsWith(flat(x.Folder), StringComparison.OrdinalIgnoreCase) || flat(x.Folder).StartsWith(flat(g.Folder), StringComparison.OrdinalIgnoreCase)))) l.Add(g); } catch (Exception e) { Shops.Skip("Negozio", find.Method.Name, "non si legge (" + e.GetType().Name + ")"); }
             // Aggiunto a mano quando OkCapo non lo trovava: adesso c'e gia, con la sua copertina.
             try { foreach (var g in Mine()) if (!l.Any(x => (x.Source == "Steam" || x.Id.StartsWith("xbox:")) && flat(x.Folder).Length > 0 && g.Launch.StartsWith(flat(x.Folder), StringComparison.OrdinalIgnoreCase) && string.Equals(Art.MainExe(x.Folder), g.Launch, StringComparison.OrdinalIgnoreCase))) l.Add(g); } catch (Exception) { }
             return l.GroupBy(g => g.Id).Select(g => g.First()).OrderByDescending(g => { var mine = Store.Pref("giocato|" + g.Id, ""); return string.CompareOrdinal(mine, g.Last) >= 0 ? mine : g.Last; }, StringComparer.Ordinal).ThenBy(g => g.Source == "FiveM" ? 0 : 1).ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); // prima quelli giocati da poco
@@ -254,7 +254,7 @@ namespace OkCapoApp
             if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir, "*.item"))
                 try
                 {
-                    var j = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8)); Func<string, string> v = k => j.ContainsKey(k) ? Convert.ToString(j[k]) : "";
+                    var j = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(Shops.Shared(f)); Func<string, string> v = k => j.ContainsKey(k) ? Convert.ToString(j[k]) : "";
                     string app = v("AppName"), folder = v("InstallLocation");
                     string main = v("MainGameAppName"); if (main.Length > 0 && main != app || app.StartsWith("UE_") || !Regex.IsMatch(app, @"^[\w\-]+$") || !Directory.Exists(folder)) continue;
                     l.Add(new Game { Id = "epic:" + app, Title = v("DisplayName"), Source = "Epic Games", Folder = folder, Launch = "com.epicgames.launcher://apps/" + app + "?action=launch&silent=true" });
@@ -278,11 +278,11 @@ namespace OkCapoApp
         {
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Riot Games"); var l = new List<Game>();
             var inst = Path.Combine(data, "RiotClientInstalls.json"); if (!File.Exists(inst)) return l;
-            var exe = Regex.Match(File.ReadAllText(inst), "\"rc_(?:default|live)\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value.Replace('/', '\\'); if (!File.Exists(exe)) return l;
+            var exe = Regex.Match(Shops.Shared(inst), "\"rc_(?:default|live)\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value.Replace('/', '\\'); if (!File.Exists(exe)) return l;
             foreach (var p in new[] { new[] { "valorant", "VALORANT" }, new[] { "league_of_legends", "League of Legends" } })
             {
-                var y = Path.Combine(data, @"Metadata\" + p[0] + @".live\" + p[0] + ".live.product_settings.yaml"); if (!File.Exists(y)) continue;
-                var folder = Regex.Match(File.ReadAllText(y), "product_install_full_path:\\s*\"?([^\"\r\n]+)").Groups[1].Value.Trim().Replace('/', '\\');
+                var y = Path.Combine(data, @"Metadata\" + p[0] + @".live\" + p[0] + ".live.product_settings.yaml"); if (!File.Exists(y)) continue; string t; try { t = Shops.Shared(y); } catch (Exception) { Shops.Skip("Riot", p[1], "non si legge"); continue; }
+                var folder = Regex.Match(t, "product_install_full_path:\\s*\"?([^\"\r\n]+)").Groups[1].Value.Trim().Replace('/', '\\');
                 if (Directory.Exists(folder)) l.Add(new Game { Id = "riot:" + p[0], Title = p[1], Source = "Riot", Folder = folder, Launch = exe, Args = "--launch-product=" + p[0] + " --launch-patchline=live" });
             }
             return l;

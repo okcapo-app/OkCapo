@@ -232,7 +232,7 @@ namespace OkCapoApp
             Environment.SetEnvironmentVariable("OKCAPO_GUASTO", "memoria"); a = TestMemory(); await Asked(); for (int i = 0; i < 200 && title() == "Provo la memoria"; i++) await Task.Delay(100); await Asked(); f.Check("memoria guasta: la trova", title() == "La memoria ha dato errori"); await f.Shot("57-memoria-guasta"); Answer(false); await a; f.Check("memoria guasta: il vecchio esito non vale più", Bios.LastTest() == null); Environment.SetEnvironmentVariable("OKCAPO_GUASTO", null);
         }
         // Le situazioni scomode: schermo in prova, controllo fermato a meta, doppio "Fai tutto", chiusura mentre lavora.
-        async Task Asked() { for (int i = 0; i < 100 && asking == null; i++) await Task.Delay(50); await Task.Delay(150); } // aspetta che la domanda sia davvero sullo schermo
+        async Task Asked() { for (int i = 0; i < 100 && asking == null; i++) await Task.Delay(50); for (int i = 0; i < 60; i++) { var on = FocusManager.GetFocusedElement(Win); if (on == askYes || on == askNo) break; await Task.Delay(50); } await Task.Delay(150); } // aspetta che la domanda sia davvero sullo schermo
         async Task Window(Photos f, string part)
         {
             SignIn(); Say("Il disco è pieno.", false); f.Check("un errore durante l'ingresso si vede davanti", asking != null && overlay.IsVisible); Answer(true); Inside(false); await Quiet(); bool alive = true; Win.Closed += (s, e) => alive = false;

@@ -70,8 +70,7 @@ namespace OkCapoApp
         static int Hash(string s) { unchecked { int h = 23; foreach (char c in s.ToLowerInvariant()) h = h * 31 + c; return h; } }
         static IEnumerable<string> Steam(string tail)
         {
-            var root = Convert.ToString(Reg.Get("HKCU", @"Software\Valve\Steam", "SteamPath")).Replace('/', '\\'); var users = Path.Combine(root, "userdata"); if (root.Length == 0 || !Directory.Exists(users)) return new string[0];
-            return Directory.GetDirectories(users).Select(d => Path.Combine(d, tail)).Where(File.Exists).ToList();
+            return Shops.SteamHomes().Select(h => Path.Combine(h, "userdata")).Where(Directory.Exists).SelectMany(u => Directory.GetDirectories(u)).Select(d => Path.Combine(d, tail)).Where(File.Exists).ToList();
         }
         public static Mod Find(string id) { var p = id.Split('|'); var f = p.Length < 3 ? null : For(p[1]).FirstOrDefault(g => g.Id == id); return f == null ? null : f.AsMod(); }
 

@@ -1,5 +1,12 @@
 # Novità di OkCapo
 
+## 4.7
+
+Steam si trova anche quando il PC non è in ordine.
+
+- **Giochi di Steam che non comparivano.** Se mancava una sola informazione su dove sta Steam, prima spariva tutto Steam. Adesso OkCapo lo chiede a più posti, compreso l'elenco dei programmi di Windows, e basta che uno risponda.
+- **Lo dice.** Se Steam non lo trova, o lo trova senza giochi, "Ricontrolla" lo scrive chiaro.
+
 ## 4.6
 
 Trova tutti i giochi installati, e da adesso si aggiorna con un clic.

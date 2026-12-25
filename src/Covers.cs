@@ -87,7 +87,7 @@ namespace OkCapoApp
         }
         static void Steam(Art a, string app)
         {
-            if (!Regex.IsMatch(app, @"^\d{1,12}$")) return; var root = Convert.ToString(Reg.Get("HKCU", @"Software\Valve\Steam", "SteamPath")).Replace('/', '\\'); if (root.Length == 0) return; var dir = Path.Combine(root, @"appcache\librarycache", app); if (!Directory.Exists(dir)) return;
+            if (!Regex.IsMatch(app, @"^\d{1,12}$")) return; var dir = Shops.SteamHomes().Select(h => Path.Combine(h, @"appcache\librarycache", app)).FirstOrDefault(Directory.Exists); if (dir == null) return;
             var all = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories).Where(f => f.IndexOf("blur", StringComparison.OrdinalIgnoreCase) < 0).ToList(); Func<string[], string> pick = names => names.Select(n => all.FirstOrDefault(f => Path.GetFileName(f).Equals(n, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(f => f != null);
             a.Scene = File_(pick(new[] { "library_hero.jpg", "library_header.jpg", "header.jpg" }), 1600); a.Cover = File_(pick(new[] { "library_600x900.jpg", "library_capsule.jpg" }), 330); var logo = File_(pick(new[] { "logo.png" }), 640); if (logo != null) a.Logo = Trim(logo);
         }

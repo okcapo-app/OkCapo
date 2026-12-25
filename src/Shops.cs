@@ -18,7 +18,7 @@ namespace OkCapoApp
         internal static Func<string, bool> Listed = Registered;
         const string Removal = @"\Microsoft\Windows\CurrentVersion\Uninstall";
         internal static readonly List<string> Skipped = new List<string>(); // gioco e perche non e nell'elenco: serve a capire quando ne manca uno
-        static void Skip(string shop, string what, string why) { lock (Skipped) if (Skipped.Count < 80) Skipped.Add(shop + ": " + what + ", " + why); }
+        internal static void Skip(string shop, string what, string why) { string s = shop + ": " + what + ", " + why; lock (Skipped) if (Skipped.Count < 80 && !Skipped.Contains(s)) Skipped.Add(s); }
         static string Text(string key, string name) { try { return Convert.ToString(Reg.Get(Hive, key, name), CultureInfo.InvariantCulture) ?? ""; } catch (Exception) { return ""; } }
         static string[] Keys(string key) { try { return Reg.SubKeys(Hive, key); } catch (Exception) { return new string[0]; } }
         static string Clean(string s) { return Regex.Replace(s ?? "", "[™®©]", "").Trim(); }
@@ -33,6 +33,9 @@ namespace OkCapoApp
 
         // ---- Steam
         static readonly string[] NotGames = { "228980", "431960", "250820", "1070560", "1391110", "1493710", "1628350", "2180100", "2348590", "2805730", "3658110" };
+        internal static string Shared(string file) { using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd(); } // Steam tiene aperti i suoi file: si leggono lo stesso
+        static string Opener(string command) { var m = Regex.Match(command ?? "", "^\\s*\"?(.*?\\\\steam\\.exe)", RegexOptions.IgnoreCase); return m.Success ? Path.GetDirectoryName(Tidy(m.Groups[1].Value)) : ""; }
+        // Dove sta Steam. Lo si chiede a tutti quelli che lo sanno: basta che risponda uno. Solo se non lo sa nessuno si guarda nelle cartelle solite.
         internal static List<string> SteamHomes()
         {
             var l = new List<string>(); if (Homes != null) l.AddRange(Homes); else
@@ -40,8 +43,10 @@ namespace OkCapoApp
                 Action<Func<string>> add = f => { try { var s = Tidy(f()); if (s.Length > 0) l.Add(s); } catch (Exception) { } };
                 add(() => Convert.ToString(Reg.Get("HKCU", @"Software\Valve\Steam", "SteamPath"))); add(() => Path.GetDirectoryName(Tidy(Convert.ToString(Reg.Get("HKCU", @"Software\Valve\Steam", "SteamExe")))));
                 add(() => Text(Wow + @"\Valve\Steam", "InstallPath")); add(() => Text(Plain + @"\Valve\Steam", "InstallPath")); add(() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam"));
+                add(() => Opener(Text(Plain + @"\Classes\steam\Shell\Open\Command", ""))); add(() => Opener(Convert.ToString(Reg.Get("HKCU", @"Software\Classes\steam\Shell\Open\Command", "")))); add(() => Path.GetDirectoryName(Tidy(Text(Wow + Removal + @"\Steam", "UninstallString"))));
             }
-            return l.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            l = l.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); if (l.Count > 0) return l;
+            return Drives().SelectMany(d => new[] { "Steam", @"Program Files (x86)\Steam", @"Program Files\Steam", @"Games\Steam", @"Giochi\Steam" }.Select(x => Path.Combine(d, x))).Where(x => File.Exists(Path.Combine(x, "steam.exe"))).ToList();
         }
         // Le cartelle dove Steam mette i giochi: quella sua e quelle scelte su altri dischi. Steam le scrive in due file, e a volte solo in uno.
         internal static List<string> SteamLibraries()
@@ -51,21 +56,25 @@ namespace OkCapoApp
             {
                 l.Add(home); foreach (var f in new[] { @"steamapps\libraryfolders.vdf", @"config\libraryfolders.vdf" }) try
                     {
-                        var p = Path.Combine(home, f); if (!File.Exists(p)) continue; var t = File.ReadAllText(p, Encoding.UTF8);
-                        l.AddRange(Regex.Matches(t, "\"(?:path|\\d+)\"\\s+\"([A-Za-z]:[^\"]*)\"").Cast<Match>().Select(m => Tidy(m.Groups[1].Value.Replace(@"\\", @"\")))); // il secondo modo e quello dei file vecchi
+                        var p = Path.Combine(home, f); if (!File.Exists(p)) continue; var t = Shared(p);
+                        l.AddRange(Regex.Matches(t, "\"(?:path|\\d+)\"\\s+\"([A-Za-z]:[^\"]*)\"", RegexOptions.IgnoreCase).Cast<Match>().Select(m => Tidy(m.Groups[1].Value.Replace(@"\\", @"\")))); // il secondo modo e quello dei file vecchi
                     }
-                    catch (Exception) { }
+                    catch (Exception e) { Skip("Steam", "elenco dei dischi", "non si legge (" + e.GetType().Name + ")"); }
+            }
+            foreach (var k in Keys(Plain + Removal).Where(x => x.StartsWith("Steam App ", StringComparison.OrdinalIgnoreCase))) // anche Windows segna i giochi di Steam, ognuno con la sua cartella
+            {
+                string w = Tidy(Text(Plain + Removal + "\\" + k, "InstallLocation")); int at = w.LastIndexOf(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase); if (at > 1) l.Add(w.Substring(0, Math.Max(at, 3)));
             }
             return l.Where(x => { try { return Directory.Exists(Path.Combine(x, "steamapps")); } catch (Exception) { return false; } }).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         internal static List<Game> Steam()
         {
             var diary = new StringBuilder(); // quando si e giocato l'ultima volta, per mettere davanti i giochi veri
-            foreach (var home in SteamHomes()) try { var users = Path.Combine(home, "userdata"); if (Directory.Exists(users)) foreach (var f in Directory.GetDirectories(users).Select(u => Path.Combine(u, @"config\localconfig.vdf")).Where(f => File.Exists(f) && new FileInfo(f).Length < 20 << 20).Take(8)) diary.Append(File.ReadAllText(f, Encoding.UTF8)); } catch (Exception) { }
+            foreach (var home in SteamHomes()) try { var users = Path.Combine(home, "userdata"); if (Directory.Exists(users)) foreach (var f in Directory.GetDirectories(users).Select(u => Path.Combine(u, @"config\localconfig.vdf")).Where(f => File.Exists(f) && new FileInfo(f).Length < 20 << 20).Take(8)) diary.Append(Shared(f)); } catch (Exception) { }
             string days = diary.ToString(); var cards = SteamLibraries().SelectMany(x => { try { return Directory.GetFiles(Path.Combine(x, "steamapps"), "appmanifest_*.acf"); } catch (Exception) { return new string[0]; } });
             return Each("Steam", cards, f =>
             {
-                string t; using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(s, Encoding.UTF8)) t = r.ReadToEnd(); // Steam lo tiene aperto mentre scarica
+                string t = Shared(f);
                 Func<string, string> v = k => Regex.Match(t, "\"" + k + "\"\\s+\"([^\"]*)\"", RegexOptions.IgnoreCase).Groups[1].Value; string id = v("appid"), dir = v("installdir"), name = v("name").Trim();
                 if (!Regex.IsMatch(id, @"^\d+$")) id = Regex.Match(Path.GetFileName(f), @"\d+").Value; if (name.Length == 0) name = dir; if (dir.Length == 0 || id.Length == 0) { Skip("Steam", id + " " + name, "scheda incompleta"); return null; }
                 if (NotGames.Contains(id) || name.StartsWith("Steamworks") || name.StartsWith("Proton ") || name.StartsWith("Steam Linux")) return null;
@@ -168,17 +177,17 @@ namespace OkCapoApp
         internal static string Note(ICollection<Game> l)
         {
             string[] out_; lock (Skipped) out_ = Skipped.Where(x => !x.EndsWith(")") && !x.EndsWith("scheda incompleta")).Select(x => x.Substring(x.IndexOf(": ", StringComparison.Ordinal) + 2)).Select(x => x.Substring(0, Math.Max(0, x.LastIndexOf(", ", StringComparison.Ordinal)))).Where(x => x.Length > 0).Distinct().ToArray();
-            return "Ho ricontrollato: " + (l.Count == 1 ? "un gioco installato." : l.Count + " giochi installati.") + (out_.Length > 0 ? " Segnati dai negozi ma non installati: " + string.Join(", ", out_.Take(4).ToArray()) + (out_.Length > 4 ? " e altri " + (out_.Length - 4) : "") + "." : "") + " Se ne manca uno, premi Aggiungi.";
+            return "Ho ricontrollato: " + (l.Count == 1 ? "un gioco installato." : l.Count + " giochi installati.") + (out_.Length > 0 ? " Segnati dai negozi ma non installati: " + string.Join(", ", out_.Take(4).ToArray()) + (out_.Length > 4 ? " e altri " + (out_.Length - 4) : "") + "." : "") + (l.Any(g => g.Source == "Steam") ? "" : SteamHomes().Count == 0 ? " Steam qui non lo trovo." : " Steam c'è, ma non vedo suoi giochi installati.") + " Se ne manca uno, premi Aggiungi.";
         }
         internal static IEnumerable<string> Diary(ICollection<Game> l)
         {
-            yield return "Giochi trovati: " + string.Join(", ", l.GroupBy(g => g.Source).Select(g => g.Key + " " + g.Count()).ToArray()) + ". Cartelle di Steam: " + SteamLibraries().Count; string[] s; lock (Skipped) s = Skipped.ToArray(); foreach (var x in s) yield return "Non in elenco, " + x;
+            yield return "Giochi trovati: " + string.Join(", ", l.GroupBy(g => g.Source).Select(g => g.Key + " " + g.Count()).ToArray()) + ". Steam: " + SteamHomes().Count + " posti, " + SteamLibraries().Count + " cartelle di giochi"; string[] s; lock (Skipped) s = Skipped.ToArray(); foreach (var x in s) yield return "Non in elenco, " + x;
         }
         // Cambia quando si installa o si toglie qualcosa: solo date e nomi, costa pochi millesimi.
         internal static string Stamp()
         {
             var b = new StringBuilder(); Action<Func<string>> add = f => { try { b.Append(f()).Append('|'); } catch (Exception) { b.Append("?|"); } };
-            foreach (var x in SteamLibraries()) add(() => string.Join(",", new DirectoryInfo(Path.Combine(x, "steamapps")).GetFiles("appmanifest_*.acf").Select(f => f.Name + f.LastWriteTimeUtc.Ticks).ToArray())); foreach (var x in SteamLibraries()) add(() => Directory.GetLastWriteTimeUtc(Path.Combine(x, @"steamapps\common")).Ticks.ToString());
+            var libs = SteamLibraries(); foreach (var x in libs) add(() => string.Join(",", new DirectoryInfo(Path.Combine(x, "steamapps")).GetFiles("appmanifest_*.acf").Select(f => f.Name + f.LastWriteTimeUtc.Ticks).ToArray())); foreach (var x in libs) add(() => Directory.GetLastWriteTimeUtc(Path.Combine(x, @"steamapps\common")).Ticks.ToString());
             foreach (var x in XboxHomes().Concat(new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Epic\EpicGamesLauncher\Data\Manifests"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Roblox\Versions") }).Concat(Drives().SelectMany(d => new[] { Path.Combine(d, @"Program Files\Epic Games"), Path.Combine(d, "Epic Games") }))) add(() => Directory.Exists(x) ? Directory.GetLastWriteTimeUtc(x).Ticks.ToString() : "-");
             foreach (var k in new[] { @"\Ubisoft\Launcher\Installs", @"\GOG.com\Games", @"\Rockstar Games", Removal }) add(() => string.Join(",", Keys(Wow + k))); add(() => string.Join(",", Keys(Plain + Removal))); add(() => FiveM.Installed.ToString()); return b.ToString();
         }
