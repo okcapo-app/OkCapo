@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Controlla il PC e lo migliora, un passo alla volta.")]
 [assembly: System.Reflection.AssemblyCompany("OkCapo")]
 [assembly: System.Reflection.AssemblyCopyright("© 2026 OkCapo. Programma libero, licenza GPL 3.0. github.com/okcapo-app/OkCapo")]
-[assembly: System.Reflection.AssemblyVersion("5.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("5.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("5.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("5.3.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace OkCapoApp

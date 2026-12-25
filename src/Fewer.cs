@@ -102,7 +102,7 @@ namespace OkCapoApp
         // Per quale gioco si prepara il PC. Senza un gioco scelto, se c'e FiveM vale FiveM.
         internal static Game Toward(Game chosen, out bool live) { var on = Live(chosen); live = on != null || Following(); return on ?? chosen ?? (HasFive() ? Five : null); }
 
-        static bool Needs(HeavyApp a, Game g, out string why)
+        internal static bool Needs(HeavyApp a, Game g, out string why)
         {
             why = null; if (g == null) return false; if (Sweep.Spare(a.Title, a.Shop, g) || g.IsRiot && a.Shop == "Riot") why = "serve a " + g.Title; return why != null;
         }

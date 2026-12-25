@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
@@ -167,7 +168,18 @@ namespace OkCapoApp
             var l = new HashSet<string>(); var paths = new List<string>(); foreach (var p in Process.GetProcesses()) using (p) { var s = Game.PathOf(p.Id); if (s != null) paths.Add(s); }
             foreach (var g in Game.All()) if (!l.Contains(g.Source) && !string.IsNullOrEmpty(g.Folder)) { var root = Native.RealFolder(g.Folder).TrimEnd((char)92) + (char)92; if (paths.Any(s => s.StartsWith(root, StringComparison.OrdinalIgnoreCase))) l.Add(g.Source); } return l;
         }
-        public static bool Spare(string title, string shop, Game g) { return g != null && (shop != null && (shop == g.Source || shop == "Riot" && g.IsRiot) || g.Source == "FiveM" && (title == "Steam" || title == "Discord")); }
+        // Un gioco EA o Ubisoft preso su Steam o Epic apre lo stesso il programma della sua casa: chiuderlo un attimo prima lo fa partire male. Si guardano solo i nomi dei file, in cima alla sua cartella.
+        internal static bool Leans(Game g, string shop)
+        {
+            if (g == null || shop != "EA" && shop != "Ubisoft" || string.IsNullOrEmpty(g.Folder)) return false;
+            try
+            {
+                if (!Directory.Exists(g.Folder)) return false; if (shop == "EA" && File.Exists(Path.Combine(g.Folder, @"__Installer\installerdata.xml"))) return true;
+                var mark = shop == "EA" ? new Regex(@"^EAAntiCheat|^EALink|^activation(64|\.x\d\d\.dll)", RegexOptions.IgnoreCase) : new Regex(@"^(uplay_install\.manifest|(upc|uplay)_r\d.*\.dll)$", RegexOptions.IgnoreCase); return new DirectoryInfo(g.Folder).EnumerateFileSystemInfos().Any(x => mark.IsMatch(x.Name));
+            }
+            catch (Exception) { return true; } // non si vede: meglio lasciarlo aperto
+        }
+        public static bool Spare(string title, string shop, Game g) { return g != null && (shop != null && (shop == g.Source || shop == "Riot" && g.IsRiot || Leans(g, shop)) || g.Source == "FiveM" && (title == "Steam" || title == "Discord")); }
         public static List<HeavyApp> For(Game g)
         {
             var picked = Picked; var others = picked.Where(t => t.StartsWith("altro:")).Select(t => t.Substring(6)).ToList(); if (others.Count > 0) { var live = new HashSet<string>(Crowd.Now(null).Where(c => c.Closable).Select(c => c.Title)); others = others.Where(live.Contains).ToList(); }

@@ -1,5 +1,12 @@
 # Novità di OkCapo
 
+## 5.3
+
+Una correzione sola: i giochi EA partono bene.
+
+- **Giochi EA.** FIFA, EA SPORTS FC e gli altri giochi EA adesso li apre l'app EA, come quando li avvii tu. Prima OkCapo apriva il file del gioco, e l'antitrucchi si fermava con "Security Violation".
+- **Il programma del negozio resta aperto.** Se un gioco EA o Ubisoft l'hai preso su Steam o Epic, OkCapo non chiude più l'app EA o Ubisoft Connect prima di giocare. L'antitrucchi di EA non viene mai toccato.
+
 ## 5.2
 
 Un sì solo, e a tutto il resto ci pensa OkCapo.

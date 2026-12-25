@@ -169,6 +169,24 @@ namespace OkCapoApp
                 return new Game { Id = "ea:" + Slug(title), Title = title, Source = "EA", Folder = folder, Launch = exe ?? Art.MainExe(folder) };
             });
         }
+        // I giochi dell'app EA li apre l'app EA. Aprire il file del gioco salta i suoi passaggi, e il suo antitrucchi si ferma con "Security Violation": capitato a un amico il 25/12/2026, solo partendo da OkCapo.
+        internal class Way { public string Go; public bool Hand; } // Hand = si apre solo l'app: Gioca lo preme la persona
+        internal static Way ByEa(Game g)
+        {
+            if (g == null || string.IsNullOrEmpty(g.Folder) || g.Launch == null || !g.Launch.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null; string sheet = Path.Combine(g.Folder, @"__Installer\installerdata.xml");
+            // Un gioco aggiunto a mano puo essere di EA; se e preso su Steam o Epic ci pensa il suo negozio.
+            if (g.Source != "EA" && !((g.Id ?? "").StartsWith("mio:", StringComparison.Ordinal) && File.Exists(sheet) && g.Folder.IndexOf(@"\steamapps\", StringComparison.OrdinalIgnoreCase) < 0 && !Directory.Exists(Path.Combine(g.Folder, ".egstore")))) return null;
+            string link = Program(Text(Plain + @"\Classes\origin2\shell\open\command", "")), ids = "", app = link ?? EaApp();
+            if (app == null) { bool guard = true; try { guard = Directory.EnumerateFileSystemEntries(g.Folder, "EAAntiCheat*").Any(); } catch (Exception) { } if (!guard) return null; throw new Friendly("Parte solo dall'app EA, e qui non la trovo: aprilo da lì."); }
+            try { ids = string.Join(",", Regex.Matches(File.ReadAllText(sheet), @"<contentID>\s*([\w.\-:]{2,80})\s*</contentID>", RegexOptions.IgnoreCase).Cast<Match>().Select(m => m.Groups[1].Value).Distinct().Take(20).ToArray()); } catch (Exception) { }
+            return link != null && ids.Length > 0 ? new Way { Go = "origin2://game/launch?offerIds=" + ids } : new Way { Go = app, Hand = true };
+        }
+        static string Program(string command) { var m = Regex.Match(command ?? "", "^\\s*(?:\"([^\"]+\\.exe)\"|(\\S+\\.exe))", RegexOptions.IgnoreCase); string p = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value; try { return p.Length > 0 && Path.IsPathRooted(p) && File.Exists(p) ? p : null; } catch (Exception) { return null; } }
+        static string EaApp()
+        {
+            foreach (var b in new[] { Plain, Wow }) foreach (var n in new[] { "LauncherAppPath", "DesktopAppPath", "ClientPath" }) { var p = Program("\"" + Tidy(Text(b + @"\Electronic Arts\EA Desktop", n)) + "\""); if (p != null) return p; }
+            return Hive == "HKLM" ? Program("\"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Electronic Arts\EA Desktop\EA Desktop\EALauncher.exe") + "\"") : null;
+        }
         static bool Real(string shop, string title, string folder)
         {
             if (folder.Length > 3 && Path.IsPathRooted(folder) && Directory.Exists(folder) && Art.MainExe(folder) != null) return true; Skip(shop, title.Length > 0 ? title : folder, "segnato dal negozio ma non c'è più"); return false;

@@ -178,7 +178,9 @@ namespace OkCapoApp
         bool InPack(string path) { return Pack != null && path.IndexOf(@"\WindowsApps\" + Pack + "_", StringComparison.OrdinalIgnoreCase) >= 0; }
         // GTA V aperto da FiveM e FiveM, non la storia normale.
         bool ByFive { get { return Source != "FiveM" && (Title ?? "").StartsWith("Grand Theft Auto V", StringComparison.OrdinalIgnoreCase); } }
-        public void Start() { using (Process.Start(new ProcessStartInfo(Launch, Args ?? "") { UseShellExecute = true, WorkingDirectory = File.Exists(Launch) ? Path.GetDirectoryName(Launch) : "" })) { } }
+        internal Shops.Way Through; // l'ultima volta e partito passando dal programma del suo negozio
+        internal static Action<ProcessStartInfo> Open = si => { using (Process.Start(si)) { } };
+        public void Start() { var w = Through = Shops.ByEa(this); string go = w == null ? Launch : w.Go; Open(new ProcessStartInfo(go, w == null ? Args ?? "" : "") { UseShellExecute = true, WorkingDirectory = File.Exists(go) ? Path.GetDirectoryName(go) : "" }); }
         public bool IsRunning { get { return Pids().Count > 0; } }
         // Questa finestra e il gioco?
         public bool Owns(int pid, string path)

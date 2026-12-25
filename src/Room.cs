@@ -67,7 +67,7 @@ namespace OkCapoApp
         // I cinque che un server chiede per iscritto; gli altri sono qui per prudenza.
         public static readonly string[] Asked = { "PcaSvc", "DPS", "DiagTrack", "SysMain", "EventLog" };
         static readonly HashSet<string> services = new HashSet<string>(Asked.Concat(new[] { "bam", "dam", "WSearch", "Schedule", "Appinfo", "DusmSvc", "StorSvc", "CDPSvc", "CDPUserSvc", "Dnscache", "PlugPlay", "DcomLaunch", "TrkWks", "CryptSvc", "Winmgmt",
-            "WdiServiceHost", "WdiSystemHost", "WinDefend", "WdNisSvc", "MDCoreSvc", "wscsvc", "SecurityHealthService", "SgrmBroker", "mpssvc", "BFE", "UsoSvc", "wuauserv", "BITS", "WerSvc", "vgc", "vgk", "EasyAntiCheat", "EasyAntiCheat_EOS", "BEService", "FACEIT", "ESEADriver2", "Rockstar Service" }), StringComparer.OrdinalIgnoreCase);
+            "WdiServiceHost", "WdiSystemHost", "WinDefend", "WdNisSvc", "MDCoreSvc", "wscsvc", "SecurityHealthService", "SgrmBroker", "mpssvc", "BFE", "UsoSvc", "wuauserv", "BITS", "WerSvc", "vgc", "vgk", "EasyAntiCheat", "EasyAntiCheat_EOS", "EAAntiCheatService", "EABackgroundService", "BEService", "FACEIT", "ESEADriver2", "Rockstar Service" }), StringComparer.OrdinalIgnoreCase);
         static readonly Regex programs = new Regex("^(FiveM|RedM|Cfx|Rockstar|SocialClub|GTA5|GTAV|PlayGTAV|vgc|vgtray|vanguard|EasyAntiCheat|EAC|BEService|BattlEye|FACEIT|ESEA|MsMpEng|NisSrv|MpDefender|SecurityHealth)|anti[ ._-]?cheat", RegexOptions.IgnoreCase);
         public static bool Service(string name) { return services.Contains(Regex.Replace(name ?? "", "_[0-9a-f]{3,}$", "", RegexOptions.IgnoreCase)); }
         public static bool Program(string name) { return programs.IsMatch(name ?? ""); }
