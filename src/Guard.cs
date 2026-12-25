@@ -137,6 +137,7 @@ namespace OkCapoApp
                 if (DateTime.Now - updatesAt > TimeSpan.FromHours(6)) { var u = Updates.Read(); updatesAt = DateTime.Now; updates = u.Level == Level.Unknown ? -1 : u.Pending.Count; } if (updates < 0) return;
                 if (DateTime.Now - Since("aggiornamenti-dal", updates > 0) > TimeSpan.FromDays(7)) l.Add(new Alert { Key = "aggiornamenti", Text = "C'è un aggiornamento di Windows che aspetta da più di una settimana." });
             });
+            Try(() => { if (settled && !FullScreen.Busy()) Latest.Look(); var v = Latest.Newer; if (v != null) l.Add(new Alert { Key = "versione-" + v.ToString(2), Text = "È uscita OkCapo " + v.ToString(2) + ". Aprila: in basso a sinistra c'è il pulsante per scaricarla." }); });
             return l;
         }
 

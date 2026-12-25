@@ -34,6 +34,7 @@ namespace OkCapoApp
                         return Program.Window(show, ui => { var w = ui.Win; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = w.Top = -12000; w.ShowInTaskbar = false; w.ShowActivated = false; w.Loaded += async (s, e) => { await Task.Delay(1500); show.Set(); await Task.Delay(300); File.WriteAllText(a[1], "account: " + (Program.WrongAccount() ?? "giusto") + "\r\naperta: " + w.IsVisible + "\r\ninstallato: " + Installer.IsInstalled + "\r\nguardiano: " + Guard.Enabled + "\r\navvisi: " + Guard.Notices + "\r\n", Encoding.UTF8); w.Close(); }; });
                 }
                 if (a[0] == "--prova-guardiano") { File.WriteAllText(a[1], string.Join("\r\n", new Watcher().Look().Select(x => x.Key + "\t" + x.Urgent + "\t" + x.Text).ToArray()) + "\r\nfine, schermo intero: " + FullScreen.Busy() + "\r\n", Encoding.UTF8); return 0; }
+                if (a[0] == "--prova-versione") { string at = Latest.Web(); var v = Latest.Read(at); File.WriteAllText(a[1], "la pagina vera risponde: " + (at ?? "niente") + " -> " + (v == null ? "niente" : v.ToString(2)) + "\r\n", Encoding.UTF8); return v == null ? 1 : 0; }
                 return 87;
             }
             catch (Exception e) { File.WriteAllText(a[1] + ".errore.txt", e.ToString()); return 1; }
@@ -88,7 +89,7 @@ namespace OkCapoApp
         // Fa il giro dell'app come lo farebbe una persona, senza premere niente che cambi il PC.
         public async Task Tour(Photos f, string only)
         {
-            await Quiet();
+            await Quiet(); if (Latest.Wish.Length == 0) Latest.Wish = "si"; // le altre prove non parlano di versioni
             if (only == "ingresso") { Profile.Reset(); SignUp(); await f.Shot("01-ciao"); Profile.Create("Prova", "prova-di-oggi", false); SignIn(); await f.Shot("02-password"); Questions(0); await f.Shot("03-domanda1"); Profile.Use = "gioco"; Questions(1); await Quiet(); await f.Shot("04-domanda2"); Questions(2); await f.Shot("05-domanda3");
                 f.Check("prima volta: si accende col PC", Guard.Decide("", false, false, false) == "accendi" && Guard.Decide("vuole", false, false, true) == "accendi" && Guard.Decide("vuole", false, true, false) == "accendi"); f.Check("chi l'ha spenta resta spento", new[] { Guard.Decide("no", false, false, false), Guard.Decide("no", true, false, false), Guard.Decide("", false, true, false), Guard.Decide("", false, false, true), Guard.Decide("si", false, false, false), Guard.Decide("si", false, true, false) }.All(x => x == "no")); f.Check("se e gia acceso non dice niente", Guard.Decide("", true, false, false) == "si" && Guard.Decide("si", true, false, true) == "si");
                 int lit = 0; Guard.TurnOn = () => lit++; Guard.Wish = "no"; string said = Guard.ByDefault(); f.Check("spenta apposta: non si riaccende", said == null && lit == 0 && Guard.Wish == "no" && !Turbo.Auto && Turbo.AutoUnset); Guard.Wish = "vuole"; said = Guard.ByDefault(); f.Check("scelta con la spunta: niente messaggio, giochi preparati da sola", said == null && Guard.Wish == "si" && Turbo.Auto && lit == (Guard.Enabled ? 0 : 1));
@@ -96,7 +97,7 @@ namespace OkCapoApp
             if (!Profile.Exists) { Profile.Create("Prova", "prova-di-oggi", true); Profile.Use = "gioco"; Profile.Wants = new HashSet<string> { "fps", "avvio", "spazio" }; Profile.Plays = new HashSet<string> { "fivem" }; Profile.Finished = true; }
             if (only == "finto") { Inside(false); await Quiet(); await Fake(f); return; }
             if (only == "colori") { Inside(false); await Quiet(); await Colours(f); return; }
-            if (only == "nuovo") { await News(f); return; }
+            if (only == "nuovo") { await News(f); return; } if (only == "versione") { await Newest(f); return; }
             if (only == "bios") { await BiosTour(f); return; } if (only == "partita") { await PlayTour(f); return; }
             if (only == "schermi" || only == "fermate" || only == "piano") { await Window(f, only); return; }
             if (only == "icona") { Icon_(f); return; }
@@ -286,6 +287,34 @@ namespace OkCapoApp
             var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.NearestNeighbor); using (var d = v.RenderOpen())
                 for (int k = 0; k < 2; k++) { double y = k * 480; d.DrawRectangle(new SolidColorBrush(k == 0 ? Color.FromRgb(0xF3, 0xF3, 0xF3) : Color.FromRgb(0x1C, 0x1C, 0x1C)), null, new Rect(0, y, 1100, 480)); double x = 20; foreach (var s in new[] { 256, 48, 32, 24, 16 }) { d.DrawImage(IconBmp(s), new Rect(x, y + 20, s, s)); x += s + 24; } x = 480; foreach (var s in new[] { 16, 24, 32 }) { d.DrawImage(IconBmp(s), new Rect(x, y + 100, s * 6, s * 6)); x += s * 6 + 16; } }
             var all = new RenderTargetBitmap(1100, 960, 96, 96, PixelFormats.Pbgra32); all.Render(v); f.Png(all, "icona");
+        }
+        // L'avviso di versione nuova e la scheda video letta da Windows, come sui PC senza NVIDIA.
+        async Task Newest(Photos f)
+        {
+            string home = "https://github.com/okcapo-app/OkCapo/releases/tag/"; Func<string, string> ver = x => { var v = Latest.Read(x); return v == null ? "" : v.ToString(2); };
+            f.Check("versione letta solo dalla pagina giusta", ver(home + "v4.10") == "4.10" && ver(home + "v12.3") == "12.3" && new[] { null, "", home, home + "v4", home + "v4.2.1", home + "v4.2/", home + "v4.2\n", home + "v4.2?x=1", home + "v999.1", home + "v-1.2", "http://github.com/okcapo-app/OkCapo/releases/tag/v4.3", "https://github.com.male.it/okcapo-app/OkCapo/releases/tag/v4.3", "https://github.com/altri/OkCapo/releases/tag/v4.3", "https://github.com/okcapo-app/OkCapo/releases" }.All(x => ver(x) == ""));
+            int asked = 0; string answer = home + "v99.9"; Latest.Ask = () => { asked++; return answer; }; Action clean = () => { Store.SetPref("versione-nuova", null); Store.SetPref("versione-guardata", null); Latest.Forget(); }; clean();
+            Latest.Wish = ""; Latest.Look(); bool mute = asked == 0; Latest.Wish = "no"; Latest.Look(); f.Check("finche la persona non lo sa, o se dice no, nessuna richiesta", mute && asked == 0 && Latest.Newer == null);
+            Latest.Wish = ""; var may = MayLook(); await Asked(); f.Check("chi aveva gia OkCapo sceglie prima della prima richiesta", asking != null && asked == 0 && Latest.Wish == ""); await f.Shot("69-avviso"); Answer(false); await may; f.Check("chi dice no resta no, e non si richiede", Latest.Wish == "no" && asked == 0 && MayLook().IsCompleted && asking == null);
+            Latest.Wish = ""; may = MayLook(); await Asked(); Answer(true); await may; f.Check("chi dice si: una richiesta", Latest.On && asked == 1); clean(); asked = 0;
+            Latest.Look(); Latest.Look(); Latest.Forget(); Latest.Look(); f.Check("una richiesta sola al giorno", asked == 1 && Latest.Newer != null && Latest.Newer.ToString(2) == "99.9");
+            f.Check("l'avviso vicino all'orologio c'e, e non e urgente", new Watcher().Look().Count(x => x.Key == "versione-99.9" && !x.Urgent) == 1);
+            Store.SetPref("versione-nuova", Latest.Mine.ToString(2)); bool same = Latest.Newer == null; Store.SetPref("versione-nuova", "1.0"); bool older = Latest.Newer == null; Store.SetPref("versione-nuova", "9.9; robaccia"); f.Check("uguale, piu vecchia o rovinata: nessun avviso", same && older && Latest.Newer == null);
+            clean(); asked = 0; answer = "https://github.com/okcapo-app/OkCapo/releases/tag/v4.2.1"; Latest.Look(); Latest.Forget(); Latest.Look(); f.Check("risposta strana: ignorata, e una volta sola al giorno", asked == 1 && Latest.Newer == null);
+            clean(); asked = 0; answer = null; Latest.Look(); Latest.Look(); f.Check("senza internet: niente errori e non insiste", asked == 1 && Latest.Newer == null); clean(); answer = home + "v99.9"; Latest.Look();
+
+            Questions(2); await Quiet(); await f.Shot("70-domanda3"); Inside(false); await Quiet(); ShowWho(); await Quiet(); await f.Shot("71-menu"); var t = Offer(Latest.Newer); await Asked(); f.Check("la domanda dice le due versioni", askTitle.Text.Contains("99.9") && asking != null); await f.Shot("72-scarica"); Answer(false); await t;
+            Go("impostazioni"); await Quiet(); await Long(f, "73-impostazioni");
+            Installer.Fake = new Version(1, 0); t = Replace(); await Asked(); f.Check("copia nuova aperta: si offre di aggiornare", asking != null && askTitle.Text.Contains("1.0")); await f.Shot("74-aggiorna"); Answer(false); await t;
+            foreach (var v in new[] { null, Latest.Mine, new Version(99, 0) }) { Installer.Fake = v; t = Replace(); await Task.Delay(150); f.Check("non si offre se la copia installata e " + (v == null ? "assente" : v.ToString(2)), asking == null && t.IsCompleted); if (asking != null) Answer(false); } Installer.Fake = null;
+            clean(); Latest.Wish = "no"; ShowWho(); f.Check("senza versione nuova il menu torna com'era", !(who.Child is StackPanel));
+
+            // Questa scheda guardata nei due modi: con NVIDIA e come se fosse di un'altra marca.
+            var nv = await Task.Run(() => Gpu.Now()); int full, hot, full2 = -1, hot2 = -1; Gpu.Strain(out full, out hot); Gpu.Way(2); var w1 = await Task.Run(() => Gpu.Now()); var clock1 = Stopwatch.StartNew(); await Task.Run(() => Gpu.Strain(out full2, out hot2)); long first = clock1.ElapsedMilliseconds; await Task.Delay(600);
+            clock1.Restart(); Gpu.Load w2 = null; for (int i = 0; i < 5; i++) { w2 = Gpu.Now(); int x, y; Gpu.Strain(out x, out y); } long five = clock1.ElapsedMilliseconds; Gpu.Way(0);
+            f.Note("scheda: NVIDIA " + nv.Percent + "% " + nv.Temp + " gradi, memoria " + full + ", caldo " + hot + "; Windows " + w1.Percent + "% " + w1.Temp + " gradi, memoria " + full2 + ", caldo " + hot2 + "; prima lettura " + first + " ms, cinque giri " + five + " ms");
+            f.Check("memoria della scheda video uguale nei due modi", full2 >= 0 && Math.Abs(full - full2) <= 3); f.Check("temperatura uguale nei due modi", Math.Abs(nv.Temp - w1.Temp) <= 3); f.Check("la lettura di Windows non pesa", five < 250);
+            Func<double, double, int> warm = (temp, warn) => Gpu.Hot(new Gpu.Heat { Temp = temp, Warn = warn }); f.Check("rallenta per il caldo solo se lo dice il driver", Gpu.Hot(null) == -1 && warm(90, 0) == -1 && warm(90, 500) == -1 && warm(0, 90) == -1 && warm(70, 90) == 0 && warm(90, 90) == 1 && warm(96, 90) == 1);
         }
         // Un PC finto e malandato, uno perfetto e una scansione a meta: servono a vedere la grafica anche quando qui va tutto bene.
         async Task Fake(Photos f)

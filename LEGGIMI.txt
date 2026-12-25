@@ -69,8 +69,10 @@ NEI GIOCHI
 
 
 SE HAI GIÀ UNA VERSIONE VECCHIA
-Chiudi OkCapo, apri quello nuovo e vai in Impostazioni: trovi il pulsante "Aggiorna".
-Profilo e modifiche restano.
+Chiudi la finestra di OkCapo e apri quella nuova: ti chiede lei se mettersi al posto della vecchia. Se non
+lo chiede, vai in Impostazioni e premi "Aggiorna". Profilo, modifiche e partite restano.
+Una volta al giorno OkCapo guarda la sua pagina e ti avvisa se è uscita una versione nuova. A scaricarla
+sei tu. Se non vuoi, togli la spunta all'inizio o spegnilo in Impostazioni.
 
 
 COSA NON FA

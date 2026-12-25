@@ -30,6 +30,13 @@ namespace OkCapoApp
         // Aperta da un altra cartella, e non uguale a quella installata: si puo mettere al suo posto.
         public static bool Different { get { try { return IsInstalled && !RunningInstalled && !File.ReadAllBytes(Me).SequenceEqual(File.ReadAllBytes(Exe)); } catch (Exception) { return false; } } }
 
+        // La versione della copia installata, o niente se non si legge.
+#if PROVA
+        internal static Version Fake; public static Version Version { get { return Fake; } } // le prove non guardano la copia vera
+#else
+        public static Version Version { get { try { if (!IsInstalled) return null; var v = FileVersionInfo.GetVersionInfo(Exe); return v.FileMajorPart > 0 ? new Version(v.FileMajorPart, v.FileMinorPart) : null; } catch (Exception) { return null; } } }
+#endif
+
         [DllImport("shell32.dll")] static extern void SHChangeNotify(int what, uint flags, IntPtr a, IntPtr b);
         public static void Install()
         {
@@ -117,12 +124,19 @@ namespace OkCapoApp
         static void Harden(bool admin)
         {
             Action<int, uint> set = (p, v) => { try { SetProcessMitigationPolicy(p, ref v, new IntPtr(4)); } catch (EntryPointNotFoundException) { } };
-            SetDllDirectoryW(""); if (!admin) return; set(10, 7); set(6, 1); // la 10 passa ai programmi aperti da qui: mai nella finestra, o i giochi perdono le mod set(16, 1); SetDefaultDllDirectories(0x800);
+            // La 10 passa ai programmi aperti da qui: mai nella finestra, o i giochi perdono le mod.
+            SetDllDirectoryW(""); if (!admin) return; set(10, 7); set(6, 1);
+            set(16, 1); try { SetDefaultDllDirectories(0x800); } catch (EntryPointNotFoundException) { }
         }
         [STAThread]
         public static int Main(string[] a)
         {
-            string what = a.Length > 0 ? a[0] : ""; Harden(what == "--admin");
+            string what = a.Length > 0 ? a[0] : "";
+#if PROVA
+            Harden(what == "--admin" || Environment.GetEnvironmentVariable("OKCAPO_DURO") == "si"); // le prove girano anche con le protezioni della parte da amministratore
+#else
+            Harden(what == "--admin");
+#endif
 #if PROVA
             var dir = Environment.GetEnvironmentVariable("OKCAPO_DATI"); if (!string.IsNullOrEmpty(dir)) Store.Dir = dir;
 #endif
@@ -133,9 +147,15 @@ namespace OkCapoApp
             string no = WrongAccount(); if (no != null) { Box(no); return 2; } int done;
             bool mine; using (var m = new Mutex(true, @"Local\OkCapoFinestra", out mine)) using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OkCapoMostra"))
             {
-                if (!mine) { AllowSetForegroundWindow(-1); show.Set(); return 0; } try { done = Window(show, null); } finally { m.ReleaseMutex(); }
+                if (!mine) { if (Older()) { Box("OkCapo è già aperta, ed è la versione vecchia. Chiudi la sua finestra e apri di nuovo questa: ti chiederà se aggiornare."); return 0; } AllowSetForegroundWindow(-1); show.Set(); return 0; } try { done = Window(show, null); } finally { m.ReleaseMutex(); }
             }
             Tally.Goodbye(); return done;
+        }
+        // Questa copia e piu nuova di quella installata, e aperta adesso c'e proprio quella vecchia?
+        static bool Older()
+        {
+            try { var v = Installer.Version; if (v == null || Installer.RunningInstalled || !(Latest.Mine > v)) return false; } catch (Exception) { return false; }
+            foreach (var p in Process.GetProcessesByName("OkCapo")) using (p) try { if (p.MainWindowHandle != IntPtr.Zero && string.Equals(Game.PathOf(p.Id), Installer.Exe, StringComparison.OrdinalIgnoreCase)) return true; } catch (Exception) { } return false;
         }
         [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
         [MethodImpl(MethodImplOptions.NoInlining)] static void Box(string t) { System.Windows.Forms.MessageBox.Show(t, "OkCapo", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information); }

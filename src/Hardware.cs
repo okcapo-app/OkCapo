@@ -246,27 +246,104 @@ namespace OkCapoApp
         [StructLayout(LayoutKind.Sequential)] struct Mem { public ulong Total, Free, Used; }
         [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int nvmlDeviceGetMemoryInfo(IntPtr h, out Mem m);
         [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int nvmlDeviceGetCurrentClocksThrottleReasons(IntPtr h, out ulong r);
-        // Solo NVIDIA: quanto e piena la memoria della scheda video e se sta rallentando per il caldo. -1 = non si sa.
+        // Quanto e piena la memoria della scheda video e se sta rallentando per il caldo. -1 = non si sa.
+        // Con NVIDIA lo dice il suo driver, con le altre Windows: niente pezzi di AMD o Intel caricati qui dentro.
         public static void Strain(out int full, out int hot)
         {
-            full = hot = -1; Now(); lock (once) { if (way != 1) return; try { Mem m; if (nvmlDeviceGetMemoryInfo(card, out m) == 0 && m.Total > 0) full = (int)(m.Used * 100 / m.Total); ulong r; if (nvmlDeviceGetCurrentClocksThrottleReasons(card, out r) == 0) hot = (r & 0x60) != 0 ? 1 : 0; } catch (EntryPointNotFoundException) { } }
+            full = hot = -1; lock (once) { Ready(); if (way == 2) { try { Windows(out full, out hot); } catch (Exception) { full = hot = -1; } return; } if (way != 1) return; try { Mem m; if (nvmlDeviceGetMemoryInfo(card, out m) == 0 && m.Total > 0) full = (int)(m.Used * 100 / m.Total); ulong r; if (nvmlDeviceGetCurrentClocksThrottleReasons(card, out r) == 0) hot = (r & 0x60) != 0 ? 1 : 0; } catch (EntryPointNotFoundException) { } }
         }
+        // La scheda da guardare: quella vera con piu memoria. Le integrate usano la memoria del PC, e li "piena" non vuol dire niente.
+        class Main { public long Luid, Size; } static Main main; static DateTime sought;
+        static Main Biggest()
+        {
+            if (main != null || sought != default(DateTime) && Math.Abs((DateTime.UtcNow - sought).TotalMinutes) < 5) return main; sought = DateTime.UtcNow; var chips = Chips(); var e = new Enum2(); if (D3DKMTEnumAdapters2(ref e) != 0 || e.N == 0) return null; e.P = Marshal.AllocHGlobal((int)e.N * 20 + 64); var b = Marshal.AllocHGlobal(64);
+            try
+            {
+                if (D3DKMTEnumAdapters2(ref e) != 0) return null;
+                for (int i = 0; i < e.N; i++)
+                {
+                    uint h = (uint)Marshal.ReadInt32(e.P, i * 20); long id = Marshal.ReadInt64(e.P, i * 20 + 4);
+                    try { for (int z = 0; z < 64; z += 8) Marshal.WriteInt64(b, z, 0); var q = new Query { H = h, Type = 3, Data = b, Size = 24 }; if (!chips.Any(c => c.Luid == id && !c.Integrated) || D3DKMTQueryAdapterInfo(ref q) != 0) continue; long size = Marshal.ReadInt64(b); if (size >= 1L << 30 && (main == null || size > main.Size)) main = new Main { Luid = id, Size = size }; }
+                    finally { D3DKMTCloseAdapter(ref h); }
+                }
+            }
+            finally { Marshal.FreeHGlobal(b); Marshal.FreeHGlobal(e.P); }
+            return main;
+        }
+        static void Windows(out int full, out int hot)
+        {
+            full = hot = -1; var m = Biggest(); if (m == null) return;
+            string name = "luid_0x" + ((uint)(m.Luid >> 32)).ToString("X8", CultureInfo.InvariantCulture) + "_0x" + ((uint)m.Luid).ToString("X8", CultureInfo.InvariantCulture) + "_"; var used = Counters.Memory().Where(x => x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).Select(x => x.Value).ToList(); if (used.Count == 0) { main = null; return; } // la scheda ha cambiato numero (driver nuovo, portatile): si ricerca tra poco
+            full = (int)Math.Min(100, used.Max() * 100 / m.Size);
+            hot = Hot(Heats().FirstOrDefault(x => x.Luid == m.Luid));
+        }
+        // Il driver dice da che temperatura la scheda comincia a rallentare. Se non lo dice, o dice un numero assurdo, non si sa.
+        internal static int Hot(Heat h) { return h == null || h.Warn < 60 || h.Warn > 125 || h.Temp < 15 || h.Temp > 130 ? -1 : h.Temp >= h.Warn ? 1 : 0; }
+#if PROVA
+        internal static void Way(int w) { lock (once) { way = w; } } // le prove guardano questa scheda come se non fosse NVIDIA
+#endif
+        static void Ready() { if (way != 0) return; way = 2; try { if (nvmlInit_v2() == 0 && nvmlDeviceGetHandleByIndex_v2(0, out card) == 0) way = 1; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
         static int way; static IntPtr card; static readonly object once = new object();
         public static Load Now()
         {
             lock (once)
             {
-                if (way == 0) { way = 2; try { if (nvmlInit_v2() == 0 && nvmlDeviceGetHandleByIndex_v2(0, out card) == 0) way = 1; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
+                Ready();
                 if (way == 1) { Use u; uint t; if (nvmlDeviceGetUtilizationRates(card, out u) == 0) return new Load { Percent = (int)u.Gpu, Temp = nvmlDeviceGetTemperature(card, 0, out t) == 0 ? (int)t : 0 }; way = 2; }
                 if (way == 3) return null;
                 try
                 {
-                    var use = Wmi.Ask(@"\\.\root\cimv2", "SELECT Name,UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE UtilizationPercentage > 0", 5)
-                        .GroupBy(d => Regex.Match(d.Str("Name"), @"luid_\w+?_\w+?_phys_\d+_eng_\d+").Value).Select(g => g.Sum(d => d.Num("UtilizationPercentage"))).DefaultIfEmpty(0).Max();
+                    var use = Counters.Engines().GroupBy(d => Regex.Match(d.Key, @"luid_\w+?_\w+?_phys_\d+_eng_\d+").Value).Select(g => g.Sum(d => d.Value)).DefaultIfEmpty(0).Max();
                     var heat = Heats().Where(h => h.Temp > 0).Select(h => h.Temp).DefaultIfEmpty(0).Max(); return new Load { Percent = (int)Math.Min(100, use), Temp = (int)Math.Round(heat) };
                 }
                 catch (Exception) { way = 3; return null; }
             }
+        }
+    }
+
+    // I contatori di Windows sulla scheda video, gli stessi di Gestione attivita. Costano meno di un millesimo di secondo:
+    // si leggono mentre si gioca, quindi non devono pesare.
+    static class Counters
+    {
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int PdhOpenQueryW(string source, IntPtr user, out IntPtr q);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int PdhAddEnglishCounterW(IntPtr q, string path, IntPtr user, out IntPtr c);
+        [DllImport("pdh.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int PdhCollectQueryData(IntPtr q);
+        [DllImport("pdh.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int PdhCloseQuery(IntPtr q);
+        [DllImport("pdh.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int PdhGetFormattedCounterArrayW(IntPtr c, uint form, ref uint size, out uint count, IntPtr buffer);
+        const uint Real = 0x8200, Whole = 0x400; const int Item = 24; static readonly object gate = new object();
+        static IntPtr query, engines, memory; static bool broken; static DateTime at; static List<KeyValuePair<string, double>> last = new List<KeyValuePair<string, double>>();
+        static bool Open()
+        {
+            if (query != IntPtr.Zero) return true; if (broken) return false; broken = true; IntPtr q; if (PdhOpenQueryW(null, IntPtr.Zero, out q) != 0) return false;
+            if (PdhAddEnglishCounterW(q, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out engines) != 0) { PdhCloseQuery(q); return false; } if (PdhAddEnglishCounterW(q, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out memory) != 0) memory = IntPtr.Zero;
+            PdhCollectQueryData(q); at = DateTime.UtcNow; query = q; broken = false; return true;
+        }
+        // Il lavoro e una media tra due letture: se la precedente e troppo vicina si aspetta un attimo, o si ridanno i numeri di prima.
+        public static List<KeyValuePair<string, double>> Engines()
+        {
+            lock (gate)
+            {
+                bool first = query == IntPtr.Zero; if (!Open()) throw new InvalidOperationException("contatori"); if (first) System.Threading.Thread.Sleep(300); else if (Math.Abs((DateTime.UtcNow - at).TotalMilliseconds) < 250) return last;
+                if (PdhCollectQueryData(query) != 0) return last; at = DateTime.UtcNow; return last = Values(engines, Real);
+            }
+        }
+        public static List<KeyValuePair<string, double>> Memory() { lock (gate) { if (!Open() || memory == IntPtr.Zero) return new List<KeyValuePair<string, double>>(); if (Math.Abs((DateTime.UtcNow - at).TotalSeconds) > 5) { PdhCollectQueryData(query); at = DateTime.UtcNow; } return Values(memory, Whole); } }
+        static List<KeyValuePair<string, double>> Values(IntPtr c, uint form)
+        {
+            // Tra la domanda "quanto spazio serve" e la lettura puo aprirsi un programma: in quel caso si riprova.
+            var l = new List<KeyValuePair<string, double>>();
+            for (int turn = 0; turn < 3; turn++)
+            {
+                uint size = 0, n; if (unchecked((uint)PdhGetFormattedCounterArrayW(c, form, ref size, out n, IntPtr.Zero)) != 0x800007D2 || size == 0 || size > 16 << 20) return l; size += 4096; var b = Marshal.AllocHGlobal((int)size);
+                try
+                {
+                    int r = PdhGetFormattedCounterArrayW(c, form, ref size, out n, b); if (unchecked((uint)r) == 0x800007D2) continue; if (r != 0) return l;
+                    for (int i = 0; i < n; i++) { int at0 = i * Item; if (Marshal.ReadInt32(b, at0 + 8) > 1) continue; long raw = Marshal.ReadInt64(b, at0 + 16); double v = form == Whole ? raw : BitConverter.Int64BitsToDouble(raw); if (v > 0 && !double.IsNaN(v) && !double.IsInfinity(v)) l.Add(new KeyValuePair<string, double>(Marshal.PtrToStringUni(Marshal.ReadIntPtr(b, at0)) ?? "", v)); }
+                    return l;
+                }
+                finally { Marshal.FreeHGlobal(b); }
+            }
+            return l;
         }
     }
 

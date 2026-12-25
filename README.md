@@ -29,7 +29,7 @@
 
 - Non spegne antivirus, firewall, aggiornamenti o altre protezioni, e non consiglia di farlo.
 - Non "pulisce il registro", non "libera la RAM" e non promette miracoli. Se il PC è già a posto, lo dice.
-- Non installa altri programmi, non mostra pubblicità e non si aggiorna da solo.
+- Non installa altri programmi, non mostra pubblicità e non si aggiorna da solo: ti avvisa quando esce una versione nuova, e a scaricarla sei tu.
 - Non entra nei giochi e non tocca antitrucchi, antivirus e i servizi di Windows che i server di gioco possono controllare.
 - Non cerca punti deboli da sfruttare. Sulla sicurezza legge solo lo stato che Windows stesso dichiara, per esempio se l'antivirus è acceso.
 
@@ -41,11 +41,13 @@ Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il P
 
 Si apre `OkCapo.exe`. Alla terza domanda c'è una spunta, già messa, "Accendi OkCapo col PC": se la lasci, OkCapo si copia in una cartella fissa, si mette nel menu Start e sul desktop e si accende col PC, con una piccola icona vicino all'orologio e senza finestre. Se la togli non installa niente. Si cambia quando vuoi da Impostazioni.
 
+Per aggiornarlo scarica la versione nuova, chiudi la finestra di OkCapo e apri quella nuova: chiede lei se mettersi al posto di quella vecchia.
+
 Per toglierlo: Impostazioni di OkCapo, poi "Disinstalla", oppure App installate di Windows. Se non l'hai installato basta cancellare la cartella. Prima, se vuoi, annulla le modifiche dalla Cronologia.
 
 ## Privacy
 
-OkCapo di suo non manda niente. C'è solo un conteggio anonimo, spento finché non metti tu la spunta. Tutto è spiegato in [PRIVACY.md](PRIVACY.md).
+OkCapo non manda i tuoi dati a nessuno. Una volta al giorno chiede a questa pagina qual è l'ultima versione: è una spunta all'inizio, e si spegne in Impostazioni. C'è anche un conteggio anonimo, spento finché non lo accendi tu. Tutto è spiegato in [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
@@ -81,9 +83,9 @@ OkCapo is a free, open source PC check-up tool for Windows 10 and 11, with an It
 - Suggests a small set of settings changes, explains each one and applies only what the user confirms. Previous values are saved first, and every settings change can be undone from the History page. Deleted cache files cannot be restored, and the app says so.
 - While you play, it quiets background programs and restores them afterwards. It reads game settings and explains what to change; it only writes the files of FiveM and Minecraft, on request, and that can be undone. It never enters game processes and never touches anti-cheats.
 - Starts with Windows (tray icon only) unless the user clears the box shown during setup.
-- Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and does not update itself.
+- Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and does not update itself: it only tells you when a new version is out.
 - Reads only the security status that Windows itself reports (for example, whether the antivirus is on). It does not scan for or exploit vulnerabilities.
 - Uninstall from the app's Settings page or from Windows "Installed apps".
-- Sends nothing by default. An anonymous usage count is opt-in: see [PRIVACY.md](PRIVACY.md).
+- Sends no personal data. Once a day it asks this GitHub page for the latest version number (a check box shown during setup, can be turned off). An anonymous usage count is opt-in: see [PRIVACY.md](PRIVACY.md).
 
 **Code signing policy:** releases are **not signed yet**. The project is applying for free code signing provided by SignPath.io, certificate by SignPath Foundation. Releases to be signed are built by GitHub Actions from this repository. Author, reviewer and approver: the repository owner. Privacy policy: [PRIVACY.md](PRIVACY.md).

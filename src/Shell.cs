@@ -333,11 +333,11 @@ namespace OkCapoApp
         {
             welcome.Visibility = Visibility.Collapsed; shell.Visibility = Visibility.Visible; ShowWho(); Announce();
             if (scan) scanOnOpen = true; Go(scan || last == null && Store.Pref("voto", "").Length == 0 ? "pc" : "gioca");
-            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { await AfterBios(); } catch (Exception e) { Plain(e); } }));
+            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { await AfterBios(); await Replace(); await MayLook(); } catch (Exception e) { Say(Plain(e), false); } }));
         }
         void ShowWho()
         {
-            who.Child = null; var nick = Profile.Nick; if (nick.Length == 0) return; var col = new StackPanel { Margin = Gap(0, 8, 0, 8) }; var face = Icon("\uE77B", 21, "Muted"); face.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(face); col.Children.Add(new TextBlock { Text = nick, FontSize = 14, Foreground = B("Muted"), Margin = Gap(0, 7, 0, 0), MaxWidth = 76, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }); var b = Btn("", "Riga", () => Go("impostazioni")); b.Padding = Gap(2, 0, 2, 0); b.Content = col; b.HorizontalContentAlignment = HorizontalAlignment.Center; AutomationProperties.SetName(b, nick + ", apri le Impostazioni"); who.Child = b;
+            who.Child = null; var fresh = Fresh(); var nick = Profile.Nick; if (nick.Length == 0) return; var col = new StackPanel { Margin = Gap(0, 8, 0, 8) }; var face = Icon("\uE77B", 21, "Muted"); face.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(face); col.Children.Add(new TextBlock { Text = nick, FontSize = 14, Foreground = B("Muted"), Margin = Gap(0, 7, 0, 0), MaxWidth = 76, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }); var b = Btn("", "Riga", () => Go("impostazioni")); b.Padding = Gap(2, 0, 2, 0); b.Content = col; b.HorizontalContentAlignment = HorizontalAlignment.Center; AutomationProperties.SetName(b, nick + ", apri le Impostazioni"); if (fresh == null) { who.Child = b; return; } var two = new StackPanel(); two.Children.Add(fresh); two.Children.Add(b); who.Child = two;
         }
         StackPanel WelcomeStep(string over, string title, string text)
         {
@@ -427,7 +427,8 @@ namespace OkCapoApp
                 var opts = all.Where(x => Profile.Gamer || x.Item1 != "fps" && x.Item1 != "comandi").ToArray(); var had = Profile.Wants;
                 var g = Choices(p, 2, opts, had, false);
                 var always = new CheckBox { Style = S("Tick"), Content = "Accendi OkCapo col PC, senza finestra: prepara i giochi da sola", IsChecked = Guard.Wish != "no", Margin = Gap(0, 22, 0, 0) }; p.Children.Add(always);
-                Next(p, () => Questions(Profile.Gamer ? 1 : 0), "Controlla il mio PC", async () => { bool stay = always.IsChecked == true; if (!stay && Guard.Enabled) await Task.Run(() => Guard.Disable()); Guard.Wish = stay ? "vuole" : "no"; Profile.Wants = g(); Profile.Finished = true; Store.Log("Profilo pronto"); StartCounting(); Inside(true); });
+                var tell = new CheckBox { Style = S("Tick"), Content = "Avvisami quando esce una versione nuova (guardo una volta al giorno)", IsChecked = Latest.Wish != "no", Margin = Gap(0, 12, 0, 0) }; p.Children.Add(tell);
+                Next(p, () => Questions(Profile.Gamer ? 1 : 0), "Controlla il mio PC", async () => { Latest.Wish = tell.IsChecked == true ? "si" : "no"; bool stay = always.IsChecked == true; if (!stay && Guard.Enabled) await Task.Run(() => Guard.Disable()); Guard.Wish = stay ? "vuole" : "no"; Profile.Wants = g(); Profile.Finished = true; Store.Log("Profilo pronto"); StartCounting(); Inside(true); });
             }
         }
         Func<HashSet<string>> Choices(Panel p, int columns, Tuple<string, string>[] opts, HashSet<string> chosen, bool one)
