@@ -93,9 +93,9 @@ namespace OkCapoApp
             }
         }
         // Un calo solo: cosa c'era di diverso dal solito in quei secondi. E un indizio, non una prova: chi lo mostra scrive "probabile".
-        public void Explain(List<Drop> list)
+        public void Explain(List<Drop> list, double warm = Drop.Warm)
         {
-            List<Shot> all; lock (shots) all = shots.ToList(); foreach (var d in list) d.Cause = d.At < 180 ? "inizio" : "gioco"; if (all.Count < 20) { foreach (var d in list) d.Cause = ""; return; } if (total == 0) { long f; Native.Memory(out total, out f); }
+            List<Shot> all; lock (shots) all = shots.ToList(); foreach (var d in list) d.Cause = d.At < warm ? "inizio" : "gioco"; if (all.Count < 20) { foreach (var d in list) d.Cause = ""; return; } if (total == 0) { long f; Native.Memory(out total, out f); }
             var signs = Signs(all); double slow = Math.Max(0.05, Middle(all.Select(s => s.Wait)) * 3), least = Math.Max(500L << 20, total / 25), usual = Middle(all.Select(s => s.Limit));
             foreach (var d in list)
             {
@@ -120,15 +120,16 @@ namespace OkCapoApp
         public double Minutes; public int Early; public List<Stutter> All = new List<Stutter>();
         public const int Warm = 180; // i primi tre minuti sono caricamenti: si contano a parte
         // big = quando e finita e quanto e durata ogni pausa lunga. usualMs = il tempo normale tra due immagini.
-        public static StutterReport From(IEnumerable<Stutter> big, DateTime first, double seconds, double usualMs, Action<List<Stutter>> judge)
+        // warm = 0 quando si sa gia dov'e la partita: li non ci sono caricamenti da togliere.
+        public static StutterReport From(IEnumerable<Stutter> big, DateTime first, double seconds, double usualMs, Action<List<Stutter>> judge, double warm = Warm)
         {
-            var r = new StutterReport { Minutes = seconds / 60 }; double least = Math.Max(50, usualMs * 4); Stutter last = null; bool lng = seconds > Warm * 1.5;
+            var r = new StutterReport { Minutes = seconds / 60 }; double least = Math.Max(50, usualMs * 4); Stutter last = null; bool lng = warm > 0 && seconds > warm * 1.5;
             foreach (var x in big.Where(b => b.Ms >= least && b.When > first.AddSeconds(20)).OrderBy(b => b.When))
             {
                 if (last != null && (x.When - last.When).TotalMilliseconds < x.Ms + 1000) { if (x.Ms > last.Ms) { last.Ms = x.Ms; last.When = x.When; } continue; } // una raffica conta uno
-                if (lng && x.When < first.AddSeconds(Warm)) { r.Early++; last = null; continue; } last = new Stutter { When = x.When, Ms = x.Ms }; r.All.Add(last);
+                if (lng && x.When < first.AddSeconds(warm)) { r.Early++; last = null; continue; } last = new Stutter { When = x.When, Ms = x.Ms }; r.All.Add(last);
             }
-            if (lng) r.Minutes -= Warm / 60.0; judge(r.All); r.All.RemoveAll(x => x.Cause == null); return r;
+            if (lng) r.Minutes -= warm / 60; judge(r.All); r.All.RemoveAll(x => x.Cause == null); return r;
         }
         public List<KeyValuePair<string, int>> Causes { get { return All.GroupBy(x => x.Cause).Select(g => new KeyValuePair<string, int>(g.Key, g.Count())).OrderByDescending(x => x.Value).ToList(); } }
         static string Who(string c) { return c.Substring(c.IndexOf(':') + 1); }

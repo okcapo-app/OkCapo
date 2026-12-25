@@ -55,6 +55,7 @@ namespace OkCapoApp
                 new Place { Id = "partita", Title = "Ultima partita", Under = "gioca", Show = MatchPage },
                 new Place { Id = "pc", Title = "Il tuo PC", Icon = "\uE9D9", Show = Home },
                 new Place { Id = "migliora", Title = "Migliora", Icon = "\uE9E9", Show = Improve },
+                new Place { Id = "storia", Title = "Novità", Icon = "\uE789", Show = StoryPage },
                 new Place { Id = "altro", Title = "Altro", Icon = "\uE712", Show = More },
                 new Place { Id = "rete", Title = "Rete e Wi-Fi", Icon = "\uE701", Under = "altro", Info = "Prova la connessione e il segnale", Show = Network },
                 new Place { Id = "avvio", Title = "Avvio", Icon = "\uE7E8", Under = "altro", Info = "I programmi che partono da soli", Show = Startup },
@@ -67,12 +68,15 @@ namespace OkCapoApp
             AddMine();
             foreach (var x in places.Where(x => x.Under == null))
             {
-                var mine = x; var row = new StackPanel(); var ic = Icon(x.Icon, 23, null); ic.HorizontalAlignment = HorizontalAlignment.Center; row.Children.Add(ic); row.Children.Add(new TextBlock { Text = x.Title, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Center });
-                var item = new ListBoxItem { Content = row }; AutomationProperties.SetName(item, x.Title); nav.Items.Add(item); rail.Add(x);
+                var mine = x; var row = new StackPanel(); var ic = Icon(x.Icon, 23, null); ic.HorizontalAlignment = HorizontalAlignment.Center; var top = new Grid(); top.Children.Add(ic); row.Children.Add(top); row.Children.Add(new TextBlock { Text = x.Title, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Center });
+                if (x.Id == "storia") { newsDot = new System.Windows.Shapes.Ellipse { Width = 9, Height = 9, Fill = B("Now"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = Gap(30, -3, 0, 0), Visibility = Visibility.Collapsed }; top.Children.Add(newsDot); }
+                var item = new ListBoxItem { Content = row }; AutomationProperties.SetName(item, x.Title); if (x.Id == "storia") newsItem = item; nav.Items.Add(item); rail.Add(x);
                 // Da una pagina interna, la voce gia accesa riporta alla sua pagina principale.
                 item.PreviewMouseLeftButtonUp += (s, e) => { if (item.IsSelected && Here != mine.Id) Go(mine.Id); }; item.KeyDown += (s, e) => { if ((e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Space) && Here != mine.Id) { e.Handled = true; Go(mine.Id); } };
             }
             askYes.Click += (s, e) => Answer(true); askNo.Click += (s, e) => Answer(false); Hear_();
+            // Finestra bassa, o il pulsante della versione nuova sotto: le voci si stringono invece di far scorrere il menu.
+            nav.SizeChanged += (s, e) => { double each = Math.Floor(Math.Min(82, Math.Max(62, nav.ActualHeight / Math.Max(1, nav.Items.Count)))); foreach (ListBoxItem x in nav.Items) if (x.Height != each) x.Height = each; };
             nav.SelectionChanged += (s, e) => { if (!moving && nav.SelectedIndex >= 0) Open(rail[nav.SelectedIndex]); };
             Find<Button>("MinB").Click += (s, e) => Win.WindowState = WindowState.Minimized;
             Find<Button>("CloseB").Click += (s, e) => Win.Close();
@@ -334,12 +338,14 @@ namespace OkCapoApp
         void Inside(bool scan)
         {
             welcome.Visibility = Visibility.Collapsed; shell.Visibility = Visibility.Visible; ShowWho(); Announce();
-            if (scan) scanOnOpen = true; Go(scan || last == null && Store.Pref("voto", "").Length == 0 ? "pc" : "gioca");
+            // Dopo un aggiornamento si apre una volta su cosa e cambiato. A chi e appena arrivato no, e nemmeno mentre si gioca: resta il puntino.
+            bool tell = false; try { if (scan) Story.Seen(); else tell = Story.Begin() && !playing && !ending && !Turbo.Elsewhere; } catch (Exception e) { Store.Log("Novità: " + e.Message); }
+            if (scan) scanOnOpen = true; Go(tell ? "storia" : scan || last == null && Store.Pref("voto", "").Length == 0 ? "pc" : "gioca"); Dot();
             Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { string news = Renew.Done(); if (news != null) Say(news, true); var tidy = Task.Run(() => Renew.Tidy()); await AfterBios(); await Replace(); await MayLook(); } catch (Exception e) { Say(Plain(e), false); } }));
         }
         void ShowWho()
         {
-            who.Child = null; var fresh = Fresh(); var nick = Profile.Nick; if (nick.Length == 0) return; var col = new StackPanel { Margin = Gap(0, 8, 0, 8) }; var face = Icon("\uE77B", 21, "Muted"); face.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(face); col.Children.Add(new TextBlock { Text = nick, FontSize = 14, Foreground = B("Muted"), Margin = Gap(0, 7, 0, 0), MaxWidth = 76, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }); var b = Btn("", "Riga", () => Go("impostazioni")); b.Padding = Gap(2, 0, 2, 0); b.Content = col; b.HorizontalContentAlignment = HorizontalAlignment.Center; AutomationProperties.SetName(b, nick + ", apri le Impostazioni"); if (fresh == null) { who.Child = b; return; } var two = new StackPanel(); two.Children.Add(fresh); two.Children.Add(b); who.Child = two;
+            who.Child = null; var fresh = Fresh(); var nick = Profile.Nick; if (nick.Length == 0) return; var col = new StackPanel { Margin = Gap(0, 8, 0, 8) }; var face = Icon("\uE77B", 21, "Muted"); face.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(face); col.Children.Add(new TextBlock { Text = nick, FontSize = 14, Foreground = B("Muted"), Margin = Gap(0, 7, 0, 0), MaxWidth = 76, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }); col.Children.Add(new TextBlock { Text = "OkCapo " + Latest.Mine.ToString(2), FontSize = 12, Foreground = B("Muted"), Margin = Gap(0, 3, 0, 0), HorizontalAlignment = HorizontalAlignment.Center }); var b = Btn("", "Riga", () => Go("impostazioni")); b.Padding = Gap(2, 0, 2, 0); b.Content = col; b.HorizontalContentAlignment = HorizontalAlignment.Center; AutomationProperties.SetName(b, nick + ", OkCapo " + Latest.Mine.ToString(2) + ", apri le Impostazioni"); if (fresh == null) { who.Child = b; return; } var two = new StackPanel(); two.Children.Add(fresh); two.Children.Add(b); who.Child = two;
         }
         StackPanel WelcomeStep(string over, string title, string text) // over = il passo
         {

@@ -55,6 +55,8 @@ NEI GIOCHI
 - "Misura gli FPS" conta gli FPS veri e ti dice cosa frena: scheda video, processore, memoria o calore.
   Alla fine vedi la partita minuto per minuto. Windows ti chiede una conferma. Con i giochi Riot
   (Valorant, LoL) non misura.
+- Solo in partita: in Rocket League, Fortnite, Fall Guys, Roblox, FiveM e diversi giochi Unreal menu e
+  caricamenti restano fuori dal conto. Negli altri non si può sapere: conta tutto, e te lo scrive.
 - "Misura ogni partita da sola": Windows chiede la conferma una volta sola, poi mai più. Dà un permesso
   stretto, solo per vedere quale programma disegna immagini e quando. Se lo spegni, si toglie del tutto.
 - "Perché è sceso": dopo una partita misurata ti dice il motivo probabile del momento peggiore. Se nel PC
@@ -102,6 +104,7 @@ Dalla 4.9 può farlo anche da sola, se le dici di sì: a finestra chiusa e mai m
 parte, rimette quella di prima. In questo passaggio Windows non mostra l'avviso blu, perché il file non
 arriva dal browser: a dirti che è quello giusto è la firma. Per l'avviso guarda la sua pagina una volta al
 giorno. Se non vuoi, togli la spunta all'inizio o spegnilo in Impostazioni.
+Per guardare subito: Novità, "Cerca adesso". Lì leggi anche che versione hai e cosa è cambiato in ognuna.
 
 
 COSA NON FA

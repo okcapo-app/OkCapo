@@ -133,7 +133,7 @@ namespace OkCapoApp
         // Le ultime otto partite: data, gioco, FPS. Un gioco aggiunto a mano ha un percorso al posto del nome: non si scrive.
         internal static List<string> Played(List<FpsResult> all, Func<string, string> title)
         {
-            var it = CultureInfo.GetCultureInfo("it-IT"); return all.OrderByDescending(r => r.When).Take(8).Select(r => { string t = title(r.Game) ?? r.Game; if (r.Game.StartsWith("mio:", StringComparison.Ordinal) || t.IndexOf('\\') >= 0) t = "un gioco aggiunto a mano"; return r.When.ToString("dd/MM HH:mm", it) + ", " + t + ": " + r.Average.ToString("0", it) + " FPS di media, " + r.Low.ToString("0", it) + " nei momenti peggiori, " + Math.Round(r.Seconds / 60).ToString("0", it) + " minuti" + (r.Boost ? ", PC preparato" : ""); }).ToList();
+            var it = CultureInfo.GetCultureInfo("it-IT"); return all.OrderByDescending(r => r.When).Take(8).Select(r => { string t = title(r.Game) ?? r.Game; if (r.Game.StartsWith("mio:", StringComparison.Ordinal) || t.IndexOf('\\') >= 0) t = "un gioco aggiunto a mano"; return r.When.ToString("dd/MM HH:mm", it) + ", " + t + ": " + r.Average.ToString("0", it) + " FPS di media, " + r.Low.ToString("0", it) + " nei momenti peggiori, " + Math.Round(r.Seconds / 60).ToString("0", it) + " minuti" + (Left.Load(r) != null ? " solo in partita" : "") + (r.Boost ? ", PC preparato" : ""); }).ToList();
         }
         // Gli errori che OkCapo si e scritta, uno per tipo, con l'ultima data e quante volte. Senza cartelle e senza indirizzi.
         internal static List<string> Faults(List<string[]> log, DateTime now)

@@ -13,12 +13,13 @@ namespace OkCapoApp
         public double At, Fps, Much, Span = 1; public DateTime When; public string Cause = "";
         static readonly CultureInfo In = CultureInfo.InvariantCulture, It = CultureInfo.GetCultureInfo("it-IT");
         // I momenti peggiori di una partita: al massimo tre, lontani fra loro e ben sotto la media. Ogni voce: durata, immagini, ora.
-        public static List<Drop> Find(IList<double[]> seconds)
+        public const double Warm = 180; // senza sapere quando comincia la partita, i primi tre minuti sono anche caricamenti
+        public static List<Drop> Find(IList<double[]> seconds, double warm = Warm)
         {
             var l = new List<Drop>(); double time = seconds.Sum(x => x[0]), usual = time <= 0 ? 0 : seconds.Sum(x => x[1]) / time, at = 0; if (time < 60 || usual < 10) return l; var all = new List<Drop>();
             foreach (var x in seconds) { if (x.Length > 2 && x[0] > 0.2 && x[1] / x[0] < usual * 0.75) all.Add(new Drop { At = at + x[0] / 2, Fps = x[1] / x[0], Span = x[0], When = Epoch.AddSeconds(x[2]) }); at += x[0]; }
             // Il peggiore e quello segnato sul grafico. Dopo di lui i caricamenti dei primi minuti non contano.
-            foreach (var d in all.OrderBy(d => d.Fps)) { if (l.Count == 3) break; if (l.Count > 0 && d.At < 180) continue; if (l.All(o => Math.Abs(o.At - d.At) > 20)) l.Add(d); } return l;
+            foreach (var d in all.OrderBy(d => d.Fps)) { if (l.Count == 3) break; if (l.Count > 0 && d.At < warm) continue; if (l.All(o => Math.Abs(o.At - d.At) > 20)) l.Add(d); } return l;
         }
         static readonly DateTime Epoch = new DateTime(2020, 1, 1); public static double Clock(DateTime d) { return (d - Epoch).TotalSeconds; }
         static string Size(double mb) { return mb >= 1000 ? (mb / 1024).ToString("0.0", It) + " GB" : mb.ToString("0", It) + " MB"; }

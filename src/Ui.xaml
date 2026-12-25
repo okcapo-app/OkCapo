@@ -286,13 +286,14 @@
     </Style>
 
     <Style x:Key="NavItem" TargetType="ListBoxItem">
+      <Setter Property="Height" Value="82"/>
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource FocusIn}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontSize" Value="14.5"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-        <Grid Height="82" Background="Transparent"><Rectangle x:Name="A" Width="4" Height="50" HorizontalAlignment="Left" Fill="{StaticResource Now}" Visibility="Hidden"/><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+        <Grid Background="Transparent"><Rectangle x:Name="A" Width="4" Height="50" HorizontalAlignment="Left" Fill="{StaticResource Now}" Visibility="Hidden"/><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Text}"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="A" Property="Visibility" Value="Visible"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Trigger>

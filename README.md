@@ -23,7 +23,7 @@
 - **Prepara la scheda video:** se vuoi, imposta il driver NVIDIA per un gioco solo e, sui PC con due schede, fa usare quella potente. Si annulla.
 - **Guarda le impostazioni dei giochi:** le legge e dice cosa cambiare e perché. Cambia i file solo di FiveM e Minecraft, se premi tu il pulsante, e si annulla.
 - **Mette le foto ai giochi:** usa quelle già sul PC e, se vuoi, prende dal negozio ufficiale quelle che mancano. Puoi anche sceglierne una tua.
-- **Misura:** conta gli FPS veri, dice cosa frena il gioco, trova gli scatti e spiega il motivo probabile dei cali. Il ritardo dei comandi è una stima, e lo dice.
+- **Misura:** conta gli FPS veri, nei giochi che lo permettono solo in partita e non nei menu, dice cosa frena il gioco, trova gli scatti e spiega il motivo probabile dei cali. Il ritardo dei comandi è una stima, e lo dice.
 - **Spiega cosa è andato storto:** se un gioco si chiude da solo, se il PC si spegne mentre giochi o, se accendi "Guarda anche la rete", quando la rete salta: dopo ti dice cosa è stato, per quello che si può sapere.
 - **Pulisce:** cancella solo file che i programmi rifanno da soli. Questi non tornano, e l'app lo dice prima.
 - **Prova la rete:** dice se il problema è il PC, il Wi-Fi o la linea. Riconosce da sola antenne che mancano, scheda che si blocca, rete lenta e canale affollato. Non chiede mai la password del router.
@@ -44,7 +44,7 @@ La prima volta ogni modifica parte solo dopo la tua conferma. Se nella lista las
 
 Si apre `OkCapo.exe`. Prima del primo controllo c'è una spunta, già messa, "Installa OkCapo e accendila col PC": se la lasci, OkCapo si copia in una cartella fissa, si mette nel menu Start e sul desktop e si accende col PC, con una piccola icona vicino all'orologio e senza finestre. Se la togli non installa niente. Si cambia quando vuoi da Impostazioni.
 
-Dalla 4.9 può aggiornarsi da sola: te lo chiede una volta, si cambia in Impostazioni, e lo fa solo a finestra chiusa, senza giochi aperti e quando nessuno sta usando il PC. Aspetta almeno sei ore da quando vede la versione nuova. Se la nuova non parte, rimette quella di prima.
+Dalla 4.9 può aggiornarsi da sola: te lo chiede una volta, si cambia in Impostazioni, e lo fa solo a finestra chiusa, senza giochi aperti e quando nessuno sta usando il PC. Aspetta almeno sei ore da quando vede la versione nuova. Se la nuova non parte, rimette quella di prima. La volta dopo si apre sulla pagina "Novità", che dice cosa cambia in ogni versione.
 
 Per aggiornarlo a mano, dalla 4.6 in poi, basta un clic: quando OkCapo ti avvisa che c'è una versione nuova, premi "Aggiorna". La scarica da qui, controlla la firma e l'impronta, si mette al posto della vecchia e si riapre. Il foglietto firmato è [`aggiornamento.txt`](aggiornamento.txt), il controllo è in [`src/Renew.cs`](src/Renew.cs). La chiave che firma non è su GitHub: anche se qualcuno entrasse in questa pagina, OkCapo non installerebbe con un clic una versione non firmata. In questo passaggio Windows non mostra l'avviso blu, perché il file non arriva dal browser.
 

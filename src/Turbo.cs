@@ -188,9 +188,20 @@ namespace OkCapoApp
         internal static Func<int> Tuned = Gpu.Tuned; // le prove ne mettono uno finto
         public void Look()
         {
-            int j = Juice.State; lock (card) low.Add(j); var s = Sight.Read(); if (s == null) return;
-            lock (card) { card.Add(s.Percent); if (s.Temp > 0) heat.Add(s.Temp); if (s.Full >= 0) full.Add(s.Full); if (s.Hot >= 0) hot.Add(s.Hot); if (s.Tight >= 0) tight.Add(s.Tight); if (s.Held >= 0) held.Add(s.Held); aside |= s.Aside; }
+            int j = Juice.State; var s = Sight.Read(); lock (card) { if (seen.Count < 20000) seen.Add(new Glance { At = Drop.Clock(DateTime.Now), Juice = j, Sight = s }); Add(j, s); } if (s == null) return;
             if (looks++ % 20 == 0 && !s.Aside) { int m = Tuned(); lock (card) moved = Math.Max(moved, m); } // ogni tanto: qualcuno la sta regolando?
+        }
+        struct Glance { public double At; public int Juice; public Sight Sight; }
+        readonly List<Glance> seen = new List<Glance>();
+        // Alla fine si guarda solo cosa succedeva in partita: nei menu la scheda video lavora in un altro modo.
+        public void Only(List<double[]> spans)
+        {
+            lock (card) { var l = seen.Where(x => spans.Any(w => x.At >= w[0] && x.At <= w[1])).ToList(); if (l.Count(x => x.Sight != null) < 5) return; foreach (var x in new[] { card, heat, full, hot, tight, held, low }) x.Clear(); foreach (var x in l) Add(x.Juice, x.Sight); }
+        }
+        void Add(int j, Sight s)
+        {
+            low.Add(j); if (s == null) return;
+            { card.Add(s.Percent); if (s.Temp > 0) heat.Add(s.Temp); if (s.Full >= 0) full.Add(s.Full); if (s.Hot >= 0) hot.Add(s.Hot); if (s.Tight >= 0) tight.Add(s.Tight); if (s.Held >= 0) held.Add(s.Held); aside |= s.Aside; }
         }
         static int Part(List<int> l) { return l.Count < 5 ? -1 : (int)Math.Round(l.Average() * 100); } // per quanto tempo, su cento; -1 = visto troppo poco
         public int Tight { get { lock (card) return Math.Max(0, Part(tight)); } } // ferma al suo limite di corrente
@@ -282,6 +293,12 @@ namespace OkCapoApp
         // Partite con dentro una prova da sola: per un pezzo il freno era spento, quindi non dicono quanto aiuta preparare il PC.
         public static void Mix(DateTime when) { try { var l = Store.Pref("partite-miste", "").Split('|').Where(x => x.Length > 0).ToList(); l.Add(when.Ticks.ToString(CultureInfo.InvariantCulture)); Store.SetPref("partite-miste", string.Join("|", l.Skip(Math.Max(0, l.Count - 40)).ToArray())); } catch (Exception e) { Store.Log("Partita mista: " + e.Message); } }
         static HashSet<string> Mixed { get { return new HashSet<string>(Store.Pref("partite-miste", "").Split('|')); } }
+        // Da quando, per questo gioco, si contano solo i momenti in partita. Le partite di prima hanno dentro anche i menu: non si mettono a confronto con quelle nuove.
+        public static DateTime Pure(string game) { DateTime d; return DateTime.TryParseExact(Store.Pref("solo-partita-dal|" + game, ""), "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : DateTime.MinValue; }
+        public static void Purely(FpsResult r, bool pure)
+        {
+            bool had = Pure(r.Game) != DateTime.MinValue; if (pure && !had) Store.SetPref("solo-partita-dal|" + r.Game, r.When.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)); else if (!pure && had) Mix(r.When);
+        }
         public static void Honest() { try { if (Store.Pref("senza-dal", "") == "") Store.SetPref("senza-dal", All().Any(m => !m.Boost) ? DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) : "0"); } catch (Exception e) { Store.Log("Confronto: " + e.Message); } }
         // Una partita senza una media vera non si conta, nemmeno nel numero che si dice alla persona.
         static bool Whole(FpsResult x) { return x.Average > 0 && !double.IsInfinity(x.Average); }
@@ -290,7 +307,7 @@ namespace OkCapoApp
         static bool Changed(DateTime from, DateTime to) { try { return Store.All().Any(k => k.When > from && k.When < to && !Harmless.Contains(k.Id)); } catch (Exception e) { Store.Log("Confronto: " + e.Message); return false; } }
         public static Verdict Compare(IEnumerable<FpsResult> all)
         {
-            var mixed = Mixed; all = all.Where(x => !mixed.Contains(x.When.Ticks.ToString(CultureInfo.InvariantCulture))).ToList(); var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since && Whole(x)).ToList(); var b = all.Where(x => x.Boost && Whole(x)).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
+            var mixed = Mixed; all = all.Where(x => !mixed.Contains(x.When.Ticks.ToString(CultureInfo.InvariantCulture))).ToList(); all = all.GroupBy(x => x.Game).SelectMany(g => { var from = Pure(g.Key); return g.Where(x => x.When >= from); }).OrderBy(x => x.When).ToList(); var since = Fair; var a = all.Where(x => !x.Boost && x.When >= since && Whole(x)).ToList(); var b = all.Where(x => x.Boost && Whole(x)).ToList(); if (a.Count > 8) a = a.Skip(a.Count - 8).ToList(); if (b.Count > 8) b = b.Skip(b.Count - 8).ToList();
             var v = new Verdict { With = b.Count, Without = a.Count }; v.Known = Weigh(a.Select(x => x.Average).ToList(), b.Select(x => x.Average).ToList(), out v.Before, out v.After, out v.Gain, out v.Margin); if (!v.Known) return v;
             v.Real = Math.Abs(v.Gain) > v.Margin; v.From = a.Concat(b).Min(x => x.When); v.To = a.Concat(b).Max(x => x.When); v.Mixed = Changed(v.From, v.To);
             v.LowKnown = Weigh(a.Select(x => x.Low).ToList(), b.Select(x => x.Low).ToList(), out v.LowBefore, out v.LowAfter, out v.LowGain, out v.LowMargin); v.LowReal = v.LowKnown && Math.Abs(v.LowGain) > v.LowMargin; return v;

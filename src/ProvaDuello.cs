@@ -121,7 +121,7 @@ namespace OkCapoApp
         {
             using (var m = new FpsMeter())
             {
-                var feed = typeof(FpsMeter).GetMethod("Feed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); Action<int, int, int> put = (pid, n, us) => feed.Invoke(m, new object[] { pid, Enumerable.Repeat(us, n).ToList() });
+                var feed = typeof(FpsMeter).GetMethod("Feed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(int), typeof(List<int>) }, null); Action<int, int, int> put = (pid, n, us) => feed.Invoke(m, new object[] { pid, Enumerable.Repeat(us, n).ToList() });
                 bool empty = m.Mark() == 0 && m.Slice(0, 100) == null; put(7, 1000, 10000); long a = m.Mark(); put(7, 1500, 5000); long b = m.Mark(); put(7, 900, 20000); var s1 = m.Slice(a, b);
                 check("misura a pezzi: 200 FPS nel pezzo giusto", empty && s1 != null && Math.Abs(s1.Average - 200) < 0.1 && Math.Abs(s1.Steady - 200) < 0.5 && Math.Abs(s1.Seconds - 7.5) < 0.01);
                 put(9, 2000, 4000); long c = m.Mark(); put(9, 2500, 4000); long d = m.Mark(); var s2 = m.Slice(c, d); check("misura a pezzi: il gioco si riapre, si segue quello nuovo e mai a cavallo", s2 != null && Math.Abs(s2.Average - 250) < 0.1 && m.Slice(a, d) == null);

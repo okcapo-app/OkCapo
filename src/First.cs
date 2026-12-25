@@ -73,6 +73,8 @@ namespace OkCapoApp
             if (ok.Count > 0) { var row = new DockPanel { Margin = Gap(0, 14, 0, 0) }; var tick = Icon("\uE73E", 15, "Good"); tick.Width = 38; tick.TextAlignment = TextAlignment.Left; tick.VerticalAlignment = VerticalAlignment.Top; tick.Margin = Gap(0, 3, 0, 0); row.Children.Add(tick); row.Children.Add(T("A posto: " + string.Join(", ", ok.ToArray()) + ".", 14.5, "Muted", false)); right.Children.Add(row); }
         }
 
+        // Sotto il grafico: cosa si e contato. Le righe sottili sono i punti dove c'era un menu.
+        TextBlock OnlyPlay(string id, Left l) { var t = T(OkCapoApp.Left.Say(id, l) + (l != null && l.Cuts.Count > 0 && l.Cuts.Count <= 20 ? l.Cuts.Count == 1 ? " La riga tratteggiata segna dove." : " Le righe tratteggiate segnano dove." : ""), 14.5, "Muted", false); t.TextWrapping = TextWrapping.Wrap; t.Margin = Gap(46, 8, 0, 4); return t; }
         // Sotto il grafico: perche nel momento peggiore gli FPS sono scesi.
         UIElement WhyLow(string id)
         {
@@ -106,7 +108,7 @@ namespace OkCapoApp
         void Promise(Panel p)
         {
             var all = new[] {
-                new[] { "\uE7B3", "Guardo", "I componenti, le impostazioni di Windows, i programmi aperti, i giochi installati e gli errori che Windows e FiveM si scrivono quando un gioco si chiude. Resta tutto sul tuo PC." },
+                new[] { "\uE7B3", "Guardo", "I componenti, le impostazioni di Windows, i programmi aperti, i giochi installati e gli errori che Windows e FiveM si scrivono quando un gioco si chiude. Se misuri gli FPS, anche il diario che alcuni giochi scrivono da soli, per sapere quando sei in partita. Resta tutto sul tuo PC." },
                 new[] { "\uE70F", "Cambio solo quello che scegli tu", "Impostazioni di Windows, della scheda video, di FiveM e Minecraft. Prima di ogni modifica salvo com'era." },
                 new[] { "\uE72E", "Non tocco mai", "Password, foto e documenti. Antivirus, antitrucchi, i processi di FiveM e i servizi che i server controllano. Non entro mai in un gioco aperto." },
                 new[] { "\uE7A7", "Si torna indietro", "Le impostazioni che cambio sono in Altro, Cronologia, e si annullano da lì. OkCapo si toglie da Impostazioni. Solo i file inutili che scegli di cancellare non tornano." } };

@@ -45,9 +45,17 @@ namespace OkCapoApp
             {
                 DateTime last, now = DateTime.UtcNow; if (DateTime.TryParse(Store.Pref("versione-guardata", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out last) && last <= now && now - last < TimeSpan.FromHours(20)) return;
                 if (tried != default(DateTime) && now >= tried && now - tried < TimeSpan.FromHours(3)) return; tried = now;
-                string at = Ask(); if (at == null) return; Store.SetPref("versione-guardata", now.ToString("o", CultureInfo.InvariantCulture)); var v = Read(at); if (v != null) { if (!v.Equals(Known)) Store.SetPref("versione-vista", now.ToString("o", CultureInfo.InvariantCulture)); Store.SetPref("versione-nuova", v.ToString(2)); }
+                Fetch(now);
             }
         }
+        static Version Fetch(DateTime now)
+        {
+            string at = Ask(); if (at == null) return null; Store.SetPref("versione-guardata", now.ToString("o", CultureInfo.InvariantCulture)); var v = Read(at); if (v != null) { if (!v.Equals(Known)) Store.SetPref("versione-vista", now.ToString("o", CultureInfo.InvariantCulture)); Store.SetPref("versione-nuova", v.ToString(2)); } return v;
+        }
+        // Subito, perche la persona ha premuto "Cerca adesso": vale anche con l'avviso spento. null = GitHub non ha risposto.
+        public static Version Search() { lock (gate) { tried = DateTime.UtcNow; return Fetch(tried); } }
+        // Quando si e guardato l'ultima volta. MinValue = mai.
+        public static DateTime Seen { get { DateTime d; return DateTime.TryParse(Store.Pref("versione-guardata", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out d) && d <= DateTime.UtcNow ? d.ToLocalTime() : DateTime.MinValue; } }
         // Uscita da piu di tre giorni e ancora senza firma: di solito si firma in pochi minuti. Allora si torna alla pagina, o chi ha OkCapo resterebbe fermo.
         internal static bool Stale { get { DateTime at; return DateTime.TryParse(Store.Pref("versione-vista", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out at) && DateTime.UtcNow - at > TimeSpan.FromDays(3); } }
         // Da quanto si vede la versione nuova. Se l'ora del PC e tornata indietro si riparte da adesso.
@@ -80,6 +88,13 @@ namespace OkCapoApp
             var v = Latest.Newer; if (v == null) return null; var col = new StackPanel { Margin = Gap(0, 8, 0, 8) }; var i = Icon("\uE896", 21, "Now"); i.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(i);
             col.Children.Add(new TextBlock { Text = "Nuova " + v.ToString(2), FontSize = 14, Foreground = B("Now"), Margin = Gap(0, 7, 0, 0), MaxWidth = 84, HorizontalAlignment = HorizontalAlignment.Center });
             var b = Btn("", "Riga", () => Offer(v)); b.Padding = Gap(2, 0, 2, 0); b.Content = col; b.HorizontalContentAlignment = HorizontalAlignment.Center; AutomationProperties.SetName(b, "È uscita OkCapo " + v.ToString(2) + ", scaricala"); return b;
+        }
+        bool searching;
+        // Il pulsante "Cerca adesso" nelle Impostazioni.
+        async Task Search()
+        {
+            if (searching) return; searching = true; Say("Chiedo a GitHub qual è l'ultima versione…", null); Version v; try { v = await Task.Run(() => Latest.Search()); } finally { searching = false; } ShowWho(); if (Here == "impostazioni" || Here == "storia") { double at = scroll.VerticalOffset; Go(Here); scroll.ScrollToVerticalOffset(at); }
+            if (v == null) Say("GitHub non mi ha risposto. Controlla internet e riprova tra poco.", false); else if (v > Latest.Mine) { Say("È uscita OkCapo " + v.ToString(2) + ".", true); await Offer(v); } else Say("Hai già l'ultima: OkCapo " + Latest.Mine.ToString(2) + ".", true);
         }
         async Task Offer(Version v)
         {

@@ -1,5 +1,17 @@
 # Novità di OkCapo
 
+## 5.0
+
+FPS contati solo in partita, e una pagina che ti dice cosa cambia.
+
+- **Conta solo quando giochi.** Passando dal menu alla partita gli FPS cambiano di colpo, e sembrava un problema del PC. Ora media, momenti peggiori, grafico, scatti e motivi dei cali guardano solo la partita. Sotto il grafico leggi quanti minuti sono rimasti fuori, e una riga tratteggiata segna dove.
+- **In quali giochi.** Rocket League, Fortnite, Fall Guys, Roblox, FiveM (dentro il server) e diversi giochi fatti con Unreal. Negli altri non si può sapere da fuori: OkCapo conta tutto come prima, e te lo scrive. Il menu che apri durante una partita conta come partita.
+- **Come fa.** Questi giochi scrivono da soli un file di testo con quello che succede: OkCapo ne legge gli orari e se la mappa è un menu. Non entra nel gioco, e i nomi e gli indirizzi scritti lì dentro non li tiene e non li manda.
+- **Confronti onesti.** Le partite misurate prima avevano dentro anche i menu: per questi giochi il confronto "con e senza PC preparato" riparte da zero.
+- **La pagina Novità.** Nel menu a sinistra trovi la versione che hai e, per ogni aggiornamento, tutto quello che è stato aggiunto o corretto. Dopo un aggiornamento si apre da sola, una volta. Se sono uscite più versioni, le trovi tutte aperte.
+- **"Copia per un amico".** In fondo alle novità, un pulsante copia il testo con il collegamento per scaricare OkCapo: lo incolli in chat. Niente del tuo PC.
+- **"Cerca adesso".** In Novità e in Impostazioni puoi cercare subito se è uscita una versione nuova, senza aspettare il controllo del giorno dopo. Il numero di quella che hai è anche sotto il tuo nome, nel menu.
+
 ## 4.9
 
 Da adesso OkCapo si tiene aggiornata da sola, e chiedere aiuto è più facile.
@@ -112,6 +124,8 @@ La versione della potenza: componenti, portatili e motivi veri.
 - Su portatili veri, PC con due schede e schede AMD o Intel è ancora da provare: se qualcosa non torna, scrivilo nella pagina Issues.
 
 ## 4.2
+
+Ti avvisa quando esce una versione nuova.
 
 - **Ti avvisa quando esce una versione nuova.** Una volta al giorno guarda questa pagina e, se serve, te lo dice con un pulsante per scaricarla. Non manda niente del tuo PC e si spegne in Impostazioni.
 - **Aggiornare è più semplice.** Apri la versione nuova e ti chiede lei se mettersi al posto di quella vecchia. Profilo, modifiche e partite restano.

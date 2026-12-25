@@ -16,7 +16,7 @@ namespace OkCapoApp
         // Con il freno vero agli altri programmi. FiveM entra nel server piano: si aspetta di piu.
         public static Proof For(Game g, FpsMeter m, Func<ICollection<int>> pids, Func<bool> limited)
         {
-            Proof p = null; p = new Proof(g.Id, g.Title, () => Turbo.Mine && Hush.Count > 0, on => { if (on) Hush.Start(p.Pids()); else Hush.Stop(); }, m.Mark, m.Slice, () => p.Pids().Contains(Hush.Front()), limited, g.Id == "fivem" ? 240 : 90) { Pids = pids, Still = () => Turbo.Mine && Store.Pref("silenzio-giochi", "si") == "si" }; return p;
+            Proof p = null; p = new Proof(g.Id, g.Title, () => Turbo.Mine && Hush.Count > 0, on => { if (on) Hush.Start(p.Pids()); else Hush.Stop(); }, m.Mark, m.Slice, () => p.Pids().Contains(Hush.Front()) && !(m.Field != null && m.Field.Idle), limited, g.Id == "fivem" ? 240 : 90) { Pids = pids, Still = () => Turbo.Mine && Store.Pref("silenzio-giochi", "si") == "si" }; return p;
         }
         public Func<bool> Still = () => true; // falso = nel frattempo qualcuno ha spento tutto o ha tolto l'interruttore: la prova non riaccende niente
         public Func<ICollection<int>> Pids; // cambia se la finestra di OkCapo viene rifatta mentre si gioca

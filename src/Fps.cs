@@ -151,6 +151,12 @@ namespace OkCapoApp
         public static bool Busy { get { EventWaitHandle e; if (!EventWaitHandle.TryOpenExisting(Sign, out e)) return false; e.Dispose(); return true; } } // una misura alla volta su tutto il PC
         public bool Counts = true, Rests; public int Resting { get; private set; } // conta gli FPS; mette in pausa i servizi, e quanti
         public Func<int, bool> Only; // conta solo il gioco, e solo mentre e davanti: menu di Windows e pause non falsano la media
+        public Field Field; // sa quando si e in partita e quando nel menu, se il gioco lo scrive
+        public List<double[]> Within; // i pezzi di partita da contare, da e a. null = tutto
+        bool In(double at) { return Within == null || Within.Any(w => at - 1.5 >= w[0] && at <= w[1]); } // at = quando sono arrivate le immagini dell'ultimo secondo
+        int Top { get { return got.OrderByDescending(x => x.Value.Count).First().Key; } }
+        // Tutti i secondi visti con il gioco davanti, menu compresi.
+        public double Total { get { lock (got) { List<double[]> l; return got.Count > 0 && line.TryGetValue(Top, out l) ? l.Sum(x => x[0]) : 0; } } }
         public FpsMeter() { var who = new PipeSecurity(); using (var me = WindowsIdentity.GetCurrent()) who.AddAccessRule(new PipeAccessRule(me.User, PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow)); who.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.ReadWrite, System.Security.AccessControl.AccessControlType.Allow)); pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, who); }
         public void Start()
         {
@@ -169,12 +175,23 @@ namespace OkCapoApp
         // La linea della partita, senza i primi secondi di caricamento.
         public Trail Path(double skip)
         {
-            lock (got) { if (got.Count == 0) return null; List<double[]> l; if (!line.TryGetValue(got.OrderByDescending(x => x.Value.Count).First().Key, out l)) return null; double t = 0; int i = 0; while (i < l.Count && t < skip) t += l[i++][0]; return Trail.From(l.Skip(i).ToList()); }
+            lock (got)
+            {
+                if (got.Count == 0) return null; List<double[]> l; if (!line.TryGetValue(Top, out l)) return null; double t = 0; int i = 0; while (i < l.Count && t < skip) t += l[i++][0]; if (Within == null) return Trail.From(l.Skip(i).ToList());
+                // Solo la partita: i pezzi si attaccano uno all'altro, e resta segnato dove.
+                var keep = new List<double[]>(); var cuts = new List<double>(); double time = 0; bool gap = false; foreach (var x in l) { if (!In(x[2])) { gap = true; continue; } if (gap && time > 0) cuts.Add(time); gap = false; keep.Add(x); time += x[0]; } var p = Trail.From(keep, Warm); if (p != null) p.Cuts = cuts; return p;
+            }
         }
+        public double Warm = Drop.Warm; // per quanti secondi, all'inizio, il gioco sta ancora caricando
         void Feed(int pid, List<int> n)
         {
             var only = Only; if (only != null && !only(pid)) { lock (got) now.Remove(pid); return; }
-            lock (got) { List<int> all; if (!got.TryGetValue(pid, out all)) got[pid] = all = new List<int>(); if (all.Count == 0) born[pid] = DateTime.Now; if (all.Count < 6000000) all.AddRange(n); now[pid] = n.Count; fed[pid] = Environment.TickCount; List<double[]> t; if (!line.TryGetValue(pid, out t)) line[pid] = t = new List<double[]>(); if (t.Count < 60000 && n.Count > 0) t.Add(new[] { n.Sum(x => (double)x) / 1e6, n.Count, Drop.Clock(DateTime.Now) }); }
+            Feed(pid, n, DateTime.Now);
+        }
+        // Ogni secondo sa da che punto cominciano le sue immagini: cosi alla fine si possono togliere i menu.
+        internal void Feed(int pid, List<int> n, DateTime at)
+        {
+            lock (got) { List<int> all; if (!got.TryGetValue(pid, out all)) got[pid] = all = new List<int>(); if (all.Count == 0) born[pid] = at; int from = -1; if (all.Count < 6000000) { from = all.Count; all.AddRange(n); } now[pid] = n.Count; fed[pid] = Environment.TickCount; List<double[]> t; if (!line.TryGetValue(pid, out t)) line[pid] = t = new List<double[]>(); if (t.Count < 60000 && n.Count > 0) t.Add(new[] { n.Sum(x => (double)x) / 1e6, n.Count, Drop.Clock(at), from }); }
         }
         void Listen()
         {
@@ -199,15 +216,16 @@ namespace OkCapoApp
         }
         void Hitch(int pid, long at, long us)
         {
-            var only = Only; if (only != null && !only(pid)) return; var when = DateTime.Now.AddSeconds((at - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency);
-            lock (got) { List<Stutter> l; if (!pauses.TryGetValue(pid, out l)) pauses[pid] = l = new List<Stutter>(); if (l.Count < 20000) l.Add(new Stutter { When = when, Ms = (int)(us / 1000) }); }
+            var only = Only; if (only != null && !only(pid)) return; Hitch(pid, DateTime.Now.AddSeconds((at - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency), (int)(us / 1000));
         }
+        internal void Hitch(int pid, DateTime when, int ms) { lock (got) { List<Stutter> l; if (!pauses.TryGetValue(pid, out l)) pauses[pid] = l = new List<Stutter>(); if (l.Count < 20000) l.Add(new Stutter { When = when, Ms = ms }); } }
+        bool Inside(Stutter x) { double to = Drop.Clock(x.When); return Within == null || Within.Any(w => to - x.Ms / 1000.0 >= w[0] && to <= w[1]); }
         // Le pause lunghe del programma che ha mandato piu immagini, e da quando si conta.
         public List<Stutter> Pauses(out DateTime first)
         {
-            lock (got) { first = DateTime.Now; if (got.Count == 0) return new List<Stutter>(); int pid = got.OrderByDescending(x => x.Value.Count).First().Key; born.TryGetValue(pid, out first); List<Stutter> l; return pauses.TryGetValue(pid, out l) ? l.Select(x => new Stutter { When = x.When, Ms = x.Ms }).ToList() : new List<Stutter>(); }
+            lock (got) { first = DateTime.Now; if (got.Count == 0) return new List<Stutter>(); int pid = got.OrderByDescending(x => x.Value.Count).First().Key; born.TryGetValue(pid, out first); List<Stutter> l; return pauses.TryGetValue(pid, out l) ? l.Where(Inside).Select(x => new Stutter { When = x.When, Ms = x.Ms }).ToList() : new List<Stutter>(); }
         }
-        public int Hitches { get { lock (got) { if (got.Count == 0) return 0; int pid = got.OrderByDescending(x => x.Value.Count).First().Key, n = 0; List<Stutter> l; if (!pauses.TryGetValue(pid, out l)) return 0; var last = DateTime.MinValue; foreach (var x in l) { if ((x.When - last).TotalMilliseconds > x.Ms + 1000) n++; last = x.When; } return n; } } }
+        public int Hitches { get { lock (got) { if (got.Count == 0) return 0; int pid = got.OrderByDescending(x => x.Value.Count).First().Key, n = 0; List<Stutter> l; if (!pauses.TryGetValue(pid, out l)) return 0; var last = DateTime.MinValue; var f = Field; var away = f == null ? new List<double[]>() : f.Out(); foreach (var x in l) { double to = Drop.Clock(x.When); if (away.Any(w => to >= w[0] && to - x.Ms / 1000.0 <= w[1] + 5)) continue; if ((x.When - last).TotalMilliseconds > x.Ms + 1000) n++; last = x.When; } return n; } } }
         // Gli FPS dell'ultimo secondo.
         public int Now(ICollection<int> pids) { lock (got) return now.Where(x => pids.Contains(x.Key)).Select(x => x.Value).DefaultIfEmpty(0).Max(); }
         public void Reset() { lock (got) got.Clear(); }
@@ -222,7 +240,8 @@ namespace OkCapoApp
         {
             lock (got)
             {
-                var best = got.Where(x => pids == null || pids.Contains(x.Key)).OrderByDescending(x => x.Value.Count).Select(x => x.Value).FirstOrDefault(); if (best == null) return null;
+                var most = got.Where(x => pids == null || pids.Contains(x.Key)).OrderByDescending(x => x.Value.Count).FirstOrDefault(); var best = most.Value; if (best == null) return null;
+                if (Within != null) { var some = new List<int>(); List<double[]> l; if (line.TryGetValue(most.Key, out l)) foreach (var x in l) if (x[3] >= 0 && In(x[2])) some.AddRange(best.GetRange((int)x[3], (int)x[1])); return FpsResult.From(some); }
                 double t = 0; int i = 0; while (i < best.Count && t < skip * 1e6) t += best[i++]; return FpsResult.From(best.Skip(i).ToList());
             }
         }

@@ -195,7 +195,7 @@ namespace OkCapoApp
         }
 
         // ---- dall'altra parte: qui gira gia la copia nuova -----------------------------
-        const string Before = "aggiornata-da";
+        internal const string Before = "aggiornata-da";
         // Da sola: il guardiano nuovo deve accendersi e restare acceso.
         static bool Stays() { for (int i = 0; i < 60 && !Guard.Running; i++) Thread.Sleep(250); if (!Guard.Running) return false; Thread.Sleep(4000); return Guard.Running; }
 #if PROVA
