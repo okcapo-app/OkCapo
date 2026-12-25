@@ -6,6 +6,14 @@
 
 ![La pagina principale di OkCapo, con dati di esempio](immagini/pagina-principale.png)
 
+## Scarica
+
+**[Scarica OkCapo](https://github.com/okcapo-app/OkCapo/releases/latest/download/OkCapo.zip)** (file zip, meno di 1 MB). Poi: clic destro sul file, "Estrai tutto", e apri `OkCapo.exe`.
+
+- **Windows può mostrare un avviso**, perché l'app non è ancora firmata. Se l'hai scaricata da questa pagina: "Ulteriori informazioni", poi "Esegui comunque".
+- **Se Windows la blocca del tutto** (Controllo intelligente delle app, modalità S) o l'antivirus dice che è un virus, non aprirla e lascia le protezioni accese. Se vuoi, segnalalo nella pagina [Issues](https://github.com/okcapo-app/OkCapo/issues).
+- Le novità di ogni versione sono in [NOVITA.md](NOVITA.md).
+
 ## Cosa fa
 
 - **Controlla:** una cinquantina di controlli su componenti, Windows, salute, rete e giochi. Mentre controlla guarda e basta, non cambia niente.

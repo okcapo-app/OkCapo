@@ -30,3 +30,30 @@ jobs:
           name: OkCapo
           path: per-gli-amici/OkCapo.zip
           if-no-files-found: error
+  # Solo con un'etichetta (v4.1): mette nella pagina Releases lo zip appena costruito qui sopra.
+  pubblica:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: costruisci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ETICHETTA: ${{ github.ref_name }}
+      LAVORO: ${{ github.run_id }}
+    steps:
+      - name: Controlla e pubblica
+        run: |
+          set -euo pipefail
+          [[ "$ETICHETTA" =~ ^v[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "Etichetta non valida"; exit 1; }
+          V="${ETICHETTA#v}"
+          gh run download "$LAVORO" -n OkCapo -D zip
+          unzip -p zip/OkCapo.zip LEGGIMI.txt | grep -q "^VERSIONE: $V " || { echo "La versione dentro lo zip non e $V"; exit 1; }
+          gh api "repos/$GH_REPO/contents/NOVITA.md?ref=$ETICHETTA" -H 'Accept: application/vnd.github.raw' > novita.md
+          awk -v v="## $V" '$0 == v {si=1; next} /^## / {si=0} si' novita.md > note.md
+          [ -s note.md ] || { echo "Mancano le novita di $V"; exit 1; }
+          printf '\n**Per usarlo:** scarica `OkCapo.zip` qui sotto, clic destro, "Estrai tutto", poi apri `OkCapo.exe`. Non è ancora firmato: Windows può mostrare un avviso.\n\nImpronta SHA-256 dello zip: `%s`\n' "$(sha256sum zip/OkCapo.zip | cut -d' ' -f1)" >> note.md
+          gh release create "$ETICHETTA" zip/OkCapo.zip --verify-tag --title "OkCapo $V" --notes-file note.md

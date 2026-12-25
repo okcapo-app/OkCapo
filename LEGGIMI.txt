@@ -3,8 +3,9 @@ Controlla il tuo PC, ti dice come sta e lo migliora. È gratis, fatto per gli am
 
 
 PRIMA DI APRIRLO
-Chiama chi te l'ha mandato e chiedi: "Me l'hai mandato tu? Che versione è, e quanti byte?"
-Deve dirti la versione e la dimensione scritte in fondo a questo foglio.
+La pagina ufficiale è una sola: github.com/okcapo-app/OkCapo
+Se l'hai scaricato da lì sei a posto. Se te l'hanno mandato in un altro modo, chiama chi te l'ha mandato
+e chiedi: "Me l'hai mandato tu?". Nel dubbio cancellalo e scaricalo dalla pagina ufficiale.
 Se il PC non è tuo, chiedi prima al proprietario.
 
 
@@ -12,7 +13,7 @@ COME SI APRE
 1. Fai clic destro sul file zip e scegli "Estrai tutto". Usa una cartella nuova e vuota.
 2. Apri OkCapo.exe con un doppio clic normale.
 3. Windows può mostrare un avviso blu, perché l'app non ha una firma a pagamento.
-   È normale per i programmi fatti da una persona sola. Se la chiamata ha confermato tutto,
+   È normale per i programmi fatti da una persona sola. Se viene dalla pagina ufficiale,
    premi "Ulteriori informazioni" e poi "Esegui comunque".
    Se invece l'avviso dice che non riesce a raggiungere SmartScreen, collegati a internet e riprova.
 4. Può comparire anche "Analisi di sicurezza richiesta": è l'antivirus di Windows che controlla un
@@ -20,7 +21,7 @@ COME SI APRE
 
 
 QUANDO NON SI DEVE APRIRE
-- Se l'antivirus dice che è un virus: non aprirlo, cancellalo e avvisa chi te l'ha mandato.
+- Se l'antivirus dice che è un virus: non aprirlo, cancellalo e avvisa chi te ne ha parlato.
 - Se Windows lo blocca del tutto (Controllo intelligente delle app, modalità S, o solo app
   dello Store): il tuo PC è impostato per non accettare programmi così. Lascialo com'è:
   quella protezione vale più di OkCapo.
