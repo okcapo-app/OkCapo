@@ -229,7 +229,7 @@ namespace OkCapoApp
         // Questo con FiveM si lascia stare: si vede nell'elenco, senza la spunta.
         internal static bool Leave(StartupItem x) { return HasFive() && !x.Missing && ForFive(x); }
         // Un avanzo con il nome di una protezione, dell'audio o delle password non si propone: magari si sta solo aggiornando.
-        internal static List<StartupItem> Starters() { return Boots().Where(x => x.Locked == null && x.Starts && (x.Advice != null || x.Missing) && !(x.Missing && StartupItem.Keep.IsMatch(x.Id + " " + x.Title))).ToList(); }
+        internal static List<StartupItem> Starters() { return Boots().Where(x => x.Locked == null && x.Starts && (x.Advice != null || x.Missing) && !x.Guarded).ToList(); }
 
         // ---- Chrome acceso di nascosto: si propone di spegnerlo solo se succede davvero, per un minuto di fila
         const string ChromeRules = @"SOFTWARE\Policies\Google\Chrome", ChromeRule = "BackgroundModeEnabled"; internal static bool Hidden; static DateTime? alone; static DateTime seen; static int peeked; static bool peeking;

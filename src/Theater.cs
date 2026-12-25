@@ -114,7 +114,7 @@ namespace OkCapoApp
             if (!Calm) { over.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200))); }
             // ---- sotto: la partita e cosa fare
             var body = new StackPanel { Margin = Gap(48, 14, 48, 26) }; all.Children.Add(body); if (playing) Now(body); if (cfx && w.Off.Count > 0 && !playing) CheckCard(Card(body, "Controlli dei server"), v);
-            if (!playing && !w.Away) LowerBand(body, v, g0, w.Procs);
+            if (!playing && !w.Away) { PilotBand(body, v); LowerBand(body, v, g0, w.Procs); }
             var two = new Grid(); two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.65, GridUnitType.Star) }); two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) }); two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); body.Children.Add(two);
             var leftCol = new StackPanel(); two.Children.Add(leftCol); var top = new DockPanel { Margin = Gap(0, 0, 0, 12) }; leftCol.Children.Add(top); if (last1 != null) { var more = Btn("Tutti i dettagli", "Plain", () => Go("partita")); more.Margin = Gap(8, -6, -14, -6); DockPanel.SetDock(more, Dock.Right); top.Children.Add(more); var when = T(When(last1.When) + ", " + Math.Max(1, Math.Round(last1.Seconds / 60)).ToString("0", It) + " minuti", 14.5, "Muted", false); when.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(when, Dock.Right); top.Children.Add(when); } else if (MatchCard.All().Any(t => t.Game == id)) { var more = Btn("Com'è andata", "Plain", () => Go("partita")); more.Margin = Gap(8, -6, -14, -6); DockPanel.SetDock(more, Dock.Right); top.Children.Add(more); }
             var hl = H("Ultima partita", 19); hl.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetHeadingLevel(hl, AutomationHeadingLevel.Level2); top.Children.Add(hl);
@@ -246,7 +246,7 @@ namespace OkCapoApp
         static T Load_<T>(Func<T> f) where T : class { try { return f(); } catch (Exception) { return null; } }
         static List<string> HiddenOf(string id, string lv) { try { return GameFile.For(id).SelectMany(f => f.At(lv).Hidden()).ToList(); } catch (Exception e) { Plain(e); return new List<string>(); } }
         // Tutto quello che OkCapo puo scrivere per questo gioco: FiveM e Minecraft, e i giochi provati dal vivo dove la persona ha detto di si.
-        static List<Mod> Mods(string id, string lv) { var l = new List<Mod>(); if (id == "fivem") { var m = FiveM.Graphics(lv); if (m != null) l.Add(m); } l.AddRange(GameFile.For(id).Where(f => f.Writes).Select(f => f.At(lv).AsMod()).Where(m => m != null)); return l; }
+        internal static List<Mod> Mods(string id, string lv) { var l = new List<Mod>(); if (id == "fivem") { var m = FiveM.Graphics(lv); if (m != null) l.Add(m); } l.AddRange(GameFile.For(id).Where(f => f.Writes).Select(f => f.At(lv).AsMod()).Where(m => m != null)); return l; }
         // Per tornare indietro: vale anche se il permesso non c'e piu.
         static List<Mod> Undos(string id) { var l = new List<Mod>(); try { if (id == "fivem") { var m = FiveM.Graphics(); if (m != null) l.Add(m); } l.AddRange(GameFile.For(id).Select(f => f.Undo()).Where(m => m != null)); } catch (Exception e) { Plain(e); } return l; }
         // Falso se qui non c'e niente che OkCapo puo scrivere.

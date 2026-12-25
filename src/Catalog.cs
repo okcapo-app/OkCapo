@@ -201,10 +201,10 @@ namespace OkCapoApp
     // Un programma che parte da solo con Windows.
     public class StartupItem
     {
-        public string Id, Title, Hive, Path, Advice, Locked; public bool Missing;
+        public string Id, Title, Hive, Path, Advice, Locked; public bool Missing, Guarded, Half; // Guarded = un avanzo col nome di una protezione, Half = il file manca ma la sua cartella c'e: forse si sta aggiornando
         string approved, name;
         const string Cv = @"Microsoft\Windows\CurrentVersion\", Ok = @"Software\" + Cv + @"Explorer\StartupApproved\";
-        internal static readonly Regex Keep = new Regex(@"SecurityHealth|Defender|Rtk|RAVCpl|RtHD|Realtek|Nahimic|Waves|Synaptics|SynTP|\bETD|Elan|Alps|igfx|NvBackend|NVIDIA|\bAMD\b|RadeonSoftware|Vanguard|vgtray|EasyAntiCheat|BattlEye|FACEIT|1Password|Bitwarden|KeePass|LastPass|Dashlane|Avast|\bAVG|Kaspersky|ESET|egui|Norton|McAfee|Bitdefender|Malwarebytes|Sophos|F-Secure|Acronis|Macrium|Veeam|Backup|OneDrive|Dropbox|Google ?Drive|iCloud|NVDA|JAWS|Narrator|Tobii|Wacom|ctfmon|OkCapo", RegexOptions.IgnoreCase);
+        internal static readonly Regex Keep = new Regex(@"SecurityHealth|Defender|Rtk|RAVCpl|RtHD|Realtek|Nahimic|Waves|Synaptics|SynTP|\bETD|Elan|Alps|igfx|NvBackend|NVIDIA|\bAMD\b|RadeonSoftware|Vanguard|vgtray|EasyAntiCheat|BattlEye|FACEIT|1Password|Bitwarden|KeePass|LastPass|Dashlane|Avast|\bAVG|Kaspersky|ESET|egui|Norton|McAfee|Bitdefender|Malwarebytes|Sophos|F-Secure|Avira|Panda|Webroot|Comodo|G ?DATA|Trend ?Micro|Emsisoft|TotalAV|Rockstar|FiveM|ESEA|NordPass|RoboForm|Enpass|Acronis|Macrium|Veeam|Backup|OneDrive|Dropbox|Google ?Drive|iCloud|NVDA|JAWS|Narrator|Tobii|Wacom|ctfmon|OkCapo", RegexOptions.IgnoreCase);
         static readonly Regex Useless = new Regex(@"Discord|Spotify|\bSteam|EpicGames|Epic Games|Opera|Teams|Skype|EADM|EA ?Desktop|EALauncher|Ubisoft|upc\.exe|Battle\.net|GalaxyClient|GOG|uTorrent|BitTorrent|qBittorrent|CCleaner|Adobe|Creative Cloud|iTunesHelper|Overwolf|WhatsApp|Telegram|Zoom|MicrosoftEdgeAutoLaunch|GoogleChromeAutoLaunch|Riot ?Client|Parsec|CapCut|CurseForge|Medal|Roblox", RegexOptions.IgnoreCase);
 
         public static List<StartupItem> All()
@@ -224,6 +224,9 @@ namespace OkCapoApp
             var dir = Environment.GetFolderPath(f); if (dir.Length == 0 || !Directory.Exists(dir)) return;
             foreach (var x in Directory.GetFiles(dir)) { var n = System.IO.Path.GetFileName(x); if (!n.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) l.Add(Make(hive, "StartupFolder", n, x, n)); }
         }
+#if PROVA
+        internal static StartupItem Try(string n, string path) { return Make("HKCU", "Run", n, path, path); }
+#endif
         static StartupItem Make(string hive, string kind, string n, string path, string cmd)
         {
             var s = new StartupItem { Id = "avvio|" + hive + "|" + kind + "|" + n, Hive = hive, Path = path, name = n, approved = Ok + kind }; bool rooted = false; try { rooted = path != null && path.Length > 3 && path[1] == ':'; } catch (ArgumentException) { }
@@ -231,6 +234,7 @@ namespace OkCapoApp
             if (!s.Missing && rooted && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) try { d = FileVersionInfo.GetVersionInfo(path).FileDescription; } catch (IOException) { } catch (ArgumentException) { }
             string clean = Regex.Replace(kind == "StartupFolder" ? System.IO.Path.GetFileNameWithoutExtension(n) : n, @"[_\-]?[0-9A-F]{16,}$", ""); s.Title = !string.IsNullOrWhiteSpace(d) && d.Trim().Length < 46 && !Regex.IsMatch(d, @"^(Update|Updater|Electron|Setup|Launcher|Host)$", RegexOptions.IgnoreCase) ? d.Trim() : clean;
             string all = n + " " + cmd.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "") + " " + s.Title; int state = s.State();
+            s.Guarded = s.Missing && Keep.IsMatch(all); try { s.Half = s.Missing && Directory.Exists(System.IO.Path.GetDirectoryName(path)); } catch (Exception) { s.Half = s.Missing; }
             if (Keep.IsMatch(all) && !s.Missing) s.Locked = all.IndexOf("OkCapo", StringComparison.OrdinalIgnoreCase) >= 0 ? "È il guardiano di OkCapo. Si spegne in Impostazioni." : (state & 1) == 1 ? "È spento. Di solito conviene che parta: puoi riaccenderlo da Gestione attività, App di avvio." : "Meglio che parta: serve a protezione, audio, scheda video, mouse, password o copie dei file.";
             else if (state != 2 && state != 3 && state != 6 && state != 7) s.Locked = "Lo gestisce Windows in un modo che non conosco: non lo tocco.";
             else if (Useless.IsMatch(all)) s.Advice = "Parte solo quando lo apri tu: fino ad allora non ti arrivano i suoi messaggi o avvisi. Il PC può essere pronto un po' prima.";

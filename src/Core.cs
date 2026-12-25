@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Controlla il PC e lo migliora, un passo alla volta.")]
 [assembly: System.Reflection.AssemblyCompany("OkCapo")]
 [assembly: System.Reflection.AssemblyCopyright("© 2026 OkCapo. Programma libero, licenza GPL 3.0. github.com/okcapo-app/OkCapo")]
-[assembly: System.Reflection.AssemblyVersion("5.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("5.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("5.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("5.2.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace OkCapoApp
@@ -89,7 +89,7 @@ namespace OkCapoApp
         static T Locked<T>(Func<T> work)
         {
             lock (gate)
-                using (var m = new Mutex(false, @"Local\OkCapoTaccuino"))
+                using (var m = new Mutex(false, Shared("OkCapoTaccuino")))
                 {
                     bool mine;
                     try { mine = m.WaitOne(8000); } catch (AbandonedMutexException) { mine = true; }
@@ -468,14 +468,18 @@ namespace OkCapoApp
     public static class Elevated
     {
         public const int Cancelled = 1223; public static IntPtr Owner; // la finestra di OkCapo: senza, la conferma di Windows puo aprirsi nascosta
+        // Una conferma di Windows sola: insieme alle modifiche si puo dare anche il permesso della misura. With = a chi. No = la persona ha detto di no.
+        internal static string With; internal static bool No;
         public static void Write(List<Write> writes)
         {
+            string with = With; With = null;
 #if PROVA
+            if (Environment.GetEnvironmentVariable("OKCAPO_REGISTRO") == "nega") { No = true; throw new Denied("Hai annullato la conferma di Windows: questa modifica non è stata fatta."); }
             if (Environment.GetEnvironmentVariable("OKCAPO_REGISTRO") == "finto") { foreach (var w in writes) w.Slot.Put(w.Value); return; }
             throw new Friendly("Prova: qui non si scrive nel registro vero.");
 #else
             var args = writes.Select(w => Convert.ToBase64String(Encoding.UTF8.GetBytes(Uri.EscapeDataString(w.Mod.Id) + "\t" + w.Index.ToString(CultureInfo.InvariantCulture) + "\t" + Values.Encode(w.Value)))).ToArray();
-            Run("scrivi " + string.Join(" ", args));
+            Run((with == null ? "scrivi " : "insieme " + with + " ") + string.Join(" ", args));
 #endif
         }
         public static void Run(string args)
@@ -488,7 +492,7 @@ namespace OkCapoApp
             }
             catch (Win32Exception e)
             {
-                if (e.NativeErrorCode == Cancelled) throw new Denied("Hai annullato la conferma di Windows: questa modifica non è stata fatta.");
+                if (e.NativeErrorCode == Cancelled) { No = true; throw new Denied("Hai annullato la conferma di Windows: questa modifica non è stata fatta."); }
                 throw new Friendly("Windows non mi ha dato il permesso: " + e.Message);
             }
             if (code == 5) throw new Friendly("Windows ha rifiutato la modifica anche con il permesso. Forse il PC è gestito da una scuola o da un'azienda.");
@@ -505,6 +509,7 @@ namespace OkCapoApp
             try
             {
                 if (!Native.IsAdmin()) return 87; if (a.Length == 3 && a[1] == "bios" && a[2] == "apri") return Bios.Restart(); if (a.Length >= 3 && a.Length <= 4 && a[1] == "misura") return Permit.Admin(a[2], a.Length == 4 ? a[3] : null); if (a.Length == 4 && a[1] == "gioco" && (a[3] == "fps" || a[3] == "pausa" || a[3] == "fps+pausa")) return FrameTrace.Serve(a[2], a[3].StartsWith("fps"), a[3].EndsWith("pausa"));
+                if (a.Length >= 4 && a[1] == "insieme") { if (!Permit.Person(a[2])) return 87; try { Permit.Admin("dai", a[2]); } catch (Exception) { } a = new[] { a[0], "scrivi" }.Concat(a.Skip(3)).ToArray(); } // se il permesso non riesce le modifiche si fanno lo stesso: chi ha chiesto lo riprova
                 if (a.Length < 3 || a[1] != "scrivi" || a.Length > 200) return 87;
                 var todo = new List<Write>();
                 foreach (var x in a.Skip(2))

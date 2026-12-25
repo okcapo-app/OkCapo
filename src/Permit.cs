@@ -30,6 +30,14 @@ namespace OkCapoApp
             Change("misura dai " + Me()); int e = Test(); if (e == 0) { Store.SetPref("misura-libera", "si"); Store.Log("Acceso: misura senza conferma"); return; }
             Change("misura togli"); throw new Friendly("Su questo PC non funziona (codice " + e + "). Ho rimesso tutto com'era: la misura chiede la conferma come prima.");
         }
+        // Il permesso chiesto insieme alle altre modifiche: qui si guarda solo se funziona. Se no si toglie, come in Give.
+        internal static string Who { get { return Me(); } } internal static Func<int> Tester = Test;
+        internal static void Settle()
+        {
+            int e = Tester(); if (e == 0) { Store.SetPref("misura-libera", "si"); Store.SetPref("misura-fps", "si"); Store.Log("Acceso: misura senza conferma"); return; }
+            // Toglierlo chiede un'altra conferma. Un no qui riguarda solo il permesso: le modifiche di prima sono gia fatte.
+            try { Change("misura togli"); } catch (Denied) { Elevated.No = false; throw new Friendly("Su questo PC non funziona (codice " + e + "), e il permesso è rimasto. Per toglierlo premi “Misura ogni partita da sola” in Mentre giochi e di' sempre Sì."); } throw new Friendly("Su questo PC non funziona (codice " + e + "). Ho rimesso tutto com'era: la misura chiede la conferma come prima.");
+        }
         public static void Take() { Change("misura togli"); Store.SetPref("misura-libera", null); Store.Log("Spento: misura senza conferma"); }
         static string Me() { using (var i = WindowsIdentity.GetCurrent()) return i.User.Value; }
         static void Change(string args)

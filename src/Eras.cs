@@ -199,16 +199,25 @@ namespace OkCapoApp
         internal static void Mark(string key, DateTime t) { Store.SetPref(key, t.ToString("yyyyMMddHHmm", In)); }
         internal static bool Due(DateTime now)
         {
-            if (!On || Store.Pref("voto", "").Length == 0) return false; var last = Date(When); if (last == DateTime.MinValue || last > now.AddDays(1)) { Mark(When, now); return false; } // chi arriva da una versione vecchia comincia a contare da oggi
-            return now - last >= TimeSpan.FromDays(30) && now - Date(Tried) >= TimeSpan.FromHours(20);
+            if (!On || Store.Pref("voto", "").Length == 0 && !Pilot.On) return false; var last = Date(When); if (last == DateTime.MinValue || last > now.AddDays(1)) { Mark(When, now); return false; } // chi arriva da una versione vecchia comincia a contare da oggi
+            return now - last >= TimeSpan.FromDays(Pilot.On ? 7 : 30) && now - Date(Tried) >= TimeSpan.FromHours(20);
         }
+        internal static void Soon() { Mark(When, DateTime.Now.AddDays(-60)); Store.SetPref(Tried, null); } // c'era un gioco aperto, o non ha finito: si rifa appena il PC e libero
+        internal static void Rest() { if (DateTime.Now - Date(When) > TimeSpan.FromDays(45)) Mark(When, DateTime.Now); }
         internal static Func<CancellationToken, ScanResult> Scan = t => Scanner.Run(null, t);
         // Se qualcuno torna al PC si ferma subito e riprova un altro giorno.
         internal static bool Turn(Func<bool> calm)
         {
             var now = DateTime.Now; if (!Due(now) || !calm() || !Renew.Free()) return false; Mark(Tried, now); string was = Store.Pref("voto", ""); ScanResult r;
             using (var stop = new CancellationTokenSource()) using (var eye = new Timer(x => { try { if (!calm() || !Renew.Free()) stop.Cancel(); } catch (Exception) { } }, null, 2000, 2000)) { r = Scan(stop.Token); using (var over = new ManualResetEvent(false)) if (eye.Dispose(over)) over.WaitOne(5000); }
-            if (r == null) { Store.Log("Controllo del mese: fermato, qualcuno sta usando il PC"); return false; } Store.SetPref(Tell, Say(r, was)); return true;
+            if (r == null) { Store.Log("Controllo del mese: fermato, qualcuno sta usando il PC"); return false; }
+            if (Pilot.On) { var o = Pilot.Fix(r, () => calm() && Renew.Free()); if (o.Cut) Mark(When, now.AddDays(-60)); Pilot.Games(); Store.SetPref(Tell, Weekly(r, o)); return true; } Store.SetPref(Tell, Say(r, was)); return true;
+        }
+        // Con "Pensa a tutto tu" si parla solo se c'e qualcosa da dire: fatta una cosa, serve un si, o c'e un problema.
+        internal static string Weekly(ScanResult r, Pilot.Outcome o)
+        {
+            int bad = r.Findings.Count(f => f.Level == Level.Problem); if (o.Done.Count == 0 && o.Wait == 0 && bad == 0) { Store.Log("Controllo della settimana: tutto a posto"); return null; }
+            return "Ho ricontrollato il PC." + Pilot.Say(o) + (bad == 0 ? "" : bad == 1 ? " C'è un problema da guardare: apri OkCapo." : " Ci sono " + bad + " problemi da guardare: apri OkCapo.");
         }
         internal static string Say(ScanResult r, string was)
         {

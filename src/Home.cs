@@ -146,6 +146,7 @@ namespace OkCapoApp
         {
             try
             {
+                if (Pilot.On) { await AfterPilot(r); return; }
                 if (After == "no" || !r.Plan.Any(x => x.Checked && !x.Done)) return; await Task.Delay(Calm ? 400 : 2600); // prima si guarda il voto
                 Func<bool> still = () => last == r && Here == "pc" && !scanning && !working && asking == null; if (!still()) return; if (After.Length == 0) { await ShowPlan(); return; }
                 var mine = await Task.Run(() => r.Plan.Where(x => x.Alone() && !Already(x)).ToList()); if (mine.Count == 0) return;
@@ -154,6 +155,16 @@ namespace OkCapoApp
             }
             catch (Exception e) { Say(Plain(e), false); }
         }
+        async Task AfterPilot(ScanResult r)
+        {
+            // Fino alla fine il controllo vale come da rifare: se si chiude la finestra, si apre un gioco o succede altro, ci ripensa il guardiano. Cambiare pagina non ferma niente.
+            Month.Soon(); await Task.Delay(Calm ? 400 : 2600); Func<bool> still = () => last == r && !scanning && !working && !playing && !ending; for (int i = 0; i < 1200 && asking != null && still(); i++) await Task.Delay(500); if (!still() || asking != null) return; var mine = await PilotList(r);
+            if (await Task.Run(() => FiveM.IsRunning || r.Pc.Games.Any(g => g.IsRunning))) { if (mine.Count > 0) { Say("C'è un gioco aperto: sistemo da sola dopo, quando non usi il PC.", null); } return; }
+            if (mine.Count > 0) { if (!still() || asking != null) return; await DoPlan(mine); if (denied) { var left = mine.Where(x => !x.Done && x.Mod != null && x.Mod.Admin).Select(x => x.Mod.Id).ToList(); foreach (var id in left) Mod.Mind(id, null); Pilot.Hold(left); // il primo no non e per sempre: resta il pulsante, e solo il secondo vale come rifiuto
+                } if (mine.Any(x => x.Key == Pilot.MeterKey && !x.Done)) Pilot.NoMeter(denied); if (Here == "pc" && denied) Home(); }
+            await Task.Run(() => Pilot.Games()); Month.Mark(Month.When, DateTime.Now);
+        }
+        bool denied; // l'ultima volta la persona ha detto di no alla conferma di Windows
         async Task StartScan(bool alone = false)
         {
             if (scanning || Busy()) return;
@@ -208,6 +219,7 @@ namespace OkCapoApp
             var mine = last.Findings.Where(f => (f.Level == Level.Problem || f.Level == Level.Advice) && (f.Fix != null)).ToList();
             var yours = last.Findings.Where(f => (f.Level == Level.Problem || f.Level == Level.Advice) && f.Fix == null).OrderByDescending(f => f.Level).ThenByDescending(f => f.Points).ToList();
             var know = last.Findings.Where(f => f.Level == Level.Info).ToList(); var unk = last.Findings.Where(f => f.Level == Level.Unknown).ToList(); var fine = last.Findings.Where(f => f.Level == Level.Ok).ToList();
+            var pilot = new StackPanel(); p.Children.Add(pilot); PilotCard(pilot, visit);
             // In cima le tre cose che contano di piu su questo PC. Sotto non si ripetono.
             var top = Worth.First(last.Findings, 3); if (top.Count > 0) { var c = Card(p, "Comincia da qui"); foreach (var f in top) FindingRow(c, f); yours = yours.Except(top).ToList(); mine = mine.Except(top).ToList(); }
             if (yours.Count > 0) { var c = Card(p, "Qui servi tu"); foreach (var f in yours) FindingRow(c, f); }
@@ -292,12 +304,12 @@ namespace OkCapoApp
             notes.Add("Ogni modifica si può annullare in Cronologia" + (items.Any(x => x.Clean != null) ? "; i file cancellati invece non tornano." : "."));
             var end = T(string.Join(" ", notes.ToArray()), 13, "Muted", false); end.Margin = Gap(0, 12, 0, 0); p.Children.Add(end);
             var self = new StackPanel { Width = 480 }; self.Children.Add(T("D'ora in poi fallo da solo dopo ogni controllo", 15, "Text", true)); self.Children.Add(T("Solo le cose che ti propongo già con la spunta. " + "I file da cancellare e i giochi te li chiedo sempre. " + "Si spegne in Impostazioni.", 13.5, "Muted", false));
-            var always = new CheckBox { Style = S("Tick"), IsChecked = After != "no", Content = self, Margin = Gap(0, 14, 0, 0) }; AutomationProperties.SetName(always, "D'ora in poi fallo da solo dopo ogni controllo"); p.Children.Add(always);
-            if (!await Ask("Ecco cosa farei sul tuo PC", p, "Fai tutto", false, "Annulla")) { if (After.Length == 0) After = "no"; return; } After = always.IsChecked == true ? "si" : "no";
+            var always = new CheckBox { Style = S("Tick"), IsChecked = After != "no", Content = self, Margin = Gap(0, 14, 0, 0) }; AutomationProperties.SetName(always, "D'ora in poi fallo da solo dopo ogni controllo"); bool free = !Pilot.On; if (free) p.Children.Add(always); // con "Pensa a tutto tu" e gia cosi
+            if (!await Ask("Ecco cosa farei sul tuo PC", p, "Fai tutto", false, "Annulla")) { if (After.Length == 0) After = "no"; return; } if (free) After = always.IsChecked == true ? "si" : "no";
             var chosen = items.Where(x => ticks[x].IsChecked == true).ToList(); if (chosen.Count == 0) { Say("Non hai scelto niente: non è cambiato niente.", null); return; }
             await DoPlan(chosen);
         }
-        static bool Already(PlanItem x) { try { return x.Mod != null && x.Mod.IsOn(); } catch (Exception) { return false; } }
+        internal static bool Already(PlanItem x) { try { return x.Mod != null && x.Mod.IsOn(); } catch (Exception) { return false; } }
         async Task DoPlan(List<PlanItem> chosen)
         {
             if (Busy()) return; working = true;
@@ -306,10 +318,16 @@ namespace OkCapoApp
             var done = new List<string>(); var failed = new List<string>(); long freed = 0; bool reboot = false; int was = last == null ? 0 : last.Score; Dictionary<string, string> before = null;
             try
             {
+                // Il permesso della misura viaggia insieme alle modifiche per tutto il PC: cosi la conferma di Windows e una sola.
+                denied = Elevated.No = false; var meter = chosen.FirstOrDefault(x => x.Key == Pilot.MeterKey); if (meter != null && (Native.IsAdmin() || !tweaks.Any(x => x.Mod.Admin))) meter = null; Elevated.With = meter == null ? null : Permit.Who;
                 before = await Task.Run(() => Portrait());
-                foreach (var x in chosen.Where(x => x.Act != null && x.Game == null)) { now(x.Title); try { await Task.Run(x.Act); x.Done = true; done.Add(x.Title); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); } }
+                foreach (var x in chosen.Where(x => x.Act != null && x.Game == null && x != meter)) { now(x.Title); try { await Task.Run(x.Act); x.Done = true; done.Add(x.Title); if (x.Key == Pilot.MeterKey) Pilot.Metered(); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); } }
                 var rep = await Task.Run(() => Mod.Many(tweaks.Select(x => x.Mod), false, now));
-                done.AddRange(rep.Done); failed.AddRange(rep.Failed);
+                if (meter != null)
+                {
+                    bool sent = Elevated.With == null; Elevated.With = null; if (!Elevated.No) try { await Task.Run(() => { if (sent) Permit.Settle(); else Permit.Give(); Pilot.Metered(); }); meter.Done = true; done.Add(meter.Title); } catch (Exception e) { failed.Add(meter.Title + ": " + Plain(e)); } // sent falso = le modifiche si sono fermate prima di arrivare alla conferma
+                }
+                denied = Elevated.No; done.AddRange(rep.Done); failed.AddRange(rep.Failed); Pilot.Mark(tweaks.Where(x => rep.Done.Contains(x.Mod.Title)).Select(x => x.Mod));
                 foreach (var x in tweaks.Where(x => rep.Done.Contains(x.Mod.Title))) { x.Done = true; if (x.Mod.Reboot) reboot = true; if (x.Check != null) Solved(x.Check, x.Mod.Id, x.Title); else changed = true; }
                 var swept = new List<PlanItem>();
                 foreach (var x in chosen.Where(x => x.Clean != null))
@@ -323,7 +341,7 @@ namespace OkCapoApp
                 foreach (var x in chosen.Where(x => x.Mod != null && x.Mod.Id.StartsWith("schermo|")))
                     try { if (await TryScreen(x.Mod)) { done.Add(x.Title); x.Done = true; if (x.Check != null) Solved(x.Check, x.Mod.Id, x.Title); } else { Mod.Mind(x.Mod.Id, Mod.Refused); failed.Add(x.Title + ": rimesso com'era"); } } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); }
             }
-            finally { working = false; }
+            finally { working = false; Elevated.With = null; } // se ci si e fermati prima, la conferma dopo non deve dare anche il permesso della misura
             // I giochi per ultimi: si apre Steam, e la conferma la chiede lui. Finche non risponde la persona, qui non e fatto niente.
             var games = new List<string>(); foreach (var x in chosen.Where(x => x.Game != null)) try { await Task.Run(x.Act); games.Add(x.Game.Title); await Task.Delay(400); } catch (Exception e) { failed.Add(x.Title + ": " + Plain(e)); }
             if (Here == "pc") Home();

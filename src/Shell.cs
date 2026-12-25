@@ -341,8 +341,8 @@ namespace OkCapoApp
             welcome.Visibility = Visibility.Collapsed; shell.Visibility = Visibility.Visible; ShowWho(); Announce();
             // Dopo un aggiornamento si apre una volta su cosa e cambiato. A chi e appena arrivato no, e nemmeno mentre si gioca: resta il puntino.
             bool tell = false; try { if (scan) Story.Seen(); else tell = Story.Begin() && !playing && !ending && !Turbo.Elsewhere; } catch (Exception e) { Store.Log("Novità: " + e.Message); }
-            if (scan) scanOnOpen = true; Go(tell ? "storia" : scan || last == null && Store.Pref("voto", "").Length == 0 ? "pc" : "gioca"); Dot();
-            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { string news = Renew.Done(); if (news != null) Say(news, true); var tidy = Task.Run(() => Renew.Tidy()); await AfterBios(); await Replace(); await MayLook(); } catch (Exception e) { Say(Plain(e), false); } }));
+            if (scan || Pilot.On && last == null && !tell && Store.Pref("voto", "").Length == 0 && !playing && !ending && !Turbo.Elsewhere) scanOnOpen = true; /* chiusa a meta del primo controllo: riparte da sola */ Go(tell ? "storia" : scan || last == null && Store.Pref("voto", "").Length == 0 ? "pc" : "gioca"); Dot();
+            Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () => { try { string news = Renew.Done(); if (news != null) Say(news, true); var tidy = Task.Run(() => Renew.Tidy()); await AfterBios(); await Replace(); await MayPilot(); await MayLook(); } catch (Exception e) { Say(Plain(e), false); } }));
         }
         void ShowWho()
         {
@@ -362,7 +362,7 @@ namespace OkCapoApp
         void Picture(string over)
         {
             if (big == null) { big = new Marchio(300, 36, ((SolidColorBrush)B("Off")).Color); welcomeArt.Child = big; big.Loaded += (s, e) => { if (bigAt < 0) big.Componi(); }; }
-            var q = over == null ? null : over.Split(' '); int k; if (q == null || q.Length < 4 || !int.TryParse(q[1], out k)) return; double at = k / 3.0; if (at == bigAt) return; big.Parte(Math.Max(0, bigAt), at); bigAt = at;
+            var q = over == null ? null : over.Split(' '); int k; int all; if (q == null || q.Length < 4 || !int.TryParse(q[1], out k) || !int.TryParse(q[3], out all) || all < 1) return; double at = k / (double)all; if (at == bigAt) return; big.Parte(Math.Max(0, bigAt), at); bigAt = at;
         }
         TextBox Field(Panel p, string label)
         {
@@ -417,26 +417,26 @@ namespace OkCapoApp
             if (step == 1 && !Profile.Gamer) step = 2;
             if (step == 0)
             {
-                var p = WelcomeStep("Domanda 1 di 3", "Per cosa usi di più il PC?", null); var pick = Profile.Use;
+                var p = WelcomeStep("Passo 1 di 2", "Per cosa usi di più il PC?", null); var pick = Profile.Use;
                 var opts = new[] { Tuple.Create("gioco", "Giocare"), Tuple.Create("lavoro", "Studio o lavoro"), Tuple.Create("creo", "Video, foto, musica"), Tuple.Create("misto", "Un po' di tutto") };
-                var g = Choices(p, 2, opts, new HashSet<string> { pick }, true); Next(p, null, "Avanti", () => { Profile.Use = g().FirstOrDefault() ?? "misto"; Questions(1); });
+                var g = Choices(p, 2, opts, new HashSet<string> { pick }, true); Next(p, null, "Avanti", () => { Profile.Use = g().FirstOrDefault() ?? "misto"; PilotStep(); });
             }
             else if (step == 1)
             {
-                var p = WelcomeStep("Domanda 2 di 3", "A cosa giochi?", "Cerco i giochi installati…"); int v = ++visit;
+                var p = WelcomeStep("Domanda 1 di 2", "A cosa giochi?", "Cerco i giochi installati…"); int v = ++visit;
                 var games = await Load(() => Game.All()); if (v != visit) return;
-                p = WelcomeStep("Domanda 2 di 3", "A cosa giochi?", games.Count > 0 ? "Questi li ho trovati sul PC. Tocca quelli che usi davvero." : "Non ho trovato giochi installati. Dimmi che genere ti piace.");
+                p = WelcomeStep("Domanda 1 di 2", "A cosa giochi?", games.Count > 0 ? "Questi li ho trovati sul PC. Tocca quelli che usi davvero." : "Non ho trovato giochi installati. Dimmi che genere ti piace.");
                 var opts = games.Take(10).Select(x => Tuple.Create(x.Id, x.Title)).Concat(new[] { Tuple.Create("sparatutto", "Sparatutto veloci"), Tuple.Create("altro", "Altri giochi") }).ToArray();
                 var had = Profile.Plays; if (had.Count == 0 && games.Count <= 4) had = new HashSet<string>(games.Select(x => x.Id));
-                var g = Choices(p, 2, opts, had, false); Next(p, () => { Profile.Plays = g(); Questions(0); }, "Avanti", () => { Profile.Plays = g(); Questions(2); });
+                var g = Choices(p, 2, opts, had, false); Next(p, () => { Profile.Plays = g(); PilotStep(); }, "Avanti", () => { Profile.Plays = g(); Questions(2); });
             }
             else if (step == 2)
             {
-                var p = WelcomeStep("Domanda 3 di 3", "Cosa vorresti di più?", "Scegline quante vuoi.");
+                var p = WelcomeStep("Domanda 2 di 2", "Cosa vorresti di più?", "Scegline quante vuoi.");
                 var all = new[] { Tuple.Create("fps", "Più FPS nei giochi"), Tuple.Create("comandi", "Comandi più pronti"), Tuple.Create("avvio", "Accensione più veloce"), Tuple.Create("spazio", "Più spazio libero"), Tuple.Create("pubblicita", "Meno pubblicità in Windows"), Tuple.Create("silenzio", "PC più silenzioso e fresco") };
                 var opts = all.Where(x => Profile.Gamer || x.Item1 != "fps" && x.Item1 != "comandi").ToArray(); var had = Profile.Wants;
                 var g = Choices(p, 2, opts, had, false);
-                Next(p, () => { Profile.Wants = g(); Questions(Profile.Gamer ? 1 : 0); }, "Avanti", () => { Profile.Wants = g(); Questions(3); });
+                Next(p, () => { Profile.Wants = g(); if (Profile.Gamer) Questions(1); else PilotStep(); }, "Avanti", () => { Profile.Wants = g(); Questions(3); });
             }
             else
             {

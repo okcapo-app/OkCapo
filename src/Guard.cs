@@ -15,7 +15,7 @@ using System.Windows.Forms;
 namespace OkCapoApp
 {
     // Il guardiano: una piccola icona vicino all'orologio. Si accende col PC, senza finestra, e si spegne quando si vuole.
-    // Guarda soltanto, non ripara niente da solo, e sta zitto durante giochi e video.
+    // Guarda soltanto e sta zitto durante giochi e video. Ripara da solo unicamente se la persona ha scelto "Pensa a tutto tu": vedi Pilot.
     public static class Guard
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", Name = "OkCapo Guardiano";
@@ -234,7 +234,7 @@ namespace OkCapoApp
         void Tick()
         {
             if (waiting != null) { Tell(waiting); return; } if (looking) return; looking = true;
-            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { if (!tidied && !Renew.Window()) tidied = Renew.Clean(); if (Renew.Alone(() => auto.Now == null)) return null; } catch (Exception e) { Store.Log("ERRORE aggiornamento: " + e.Message); } try { Month.Turn(() => auto.Now == null); } catch (Exception e) { Store.Log("ERRORE controllo del mese: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
+            Task.Run(() => { try { if (auto.Now == null && !FullScreen.Busy() && Juice.State == 0 && !SystemInformation.TerminalServerSession) Slide.Turn(); } catch (Exception e) { Store.Log("Diario del PC: " + e.Message); } try { if (!tidied && !Renew.Window()) tidied = Renew.Clean(); if (Renew.Alone(() => auto.Now == null)) return null; } catch (Exception e) { Store.Log("ERRORE aggiornamento: " + e.Message); } try { Month.Turn(() => auto.Now == null); if (auto.Now == null && !FullScreen.Busy()) Pilot.Daily(DateTime.Now); } catch (Exception e) { Store.Log("ERRORE controllo del mese: " + e.Message); } try { return Watcher.Choose(watcher.Look(), DateTime.Now); } catch (Exception e) { Store.Log("ERRORE guardiano: " + e.Message); return null; } }).ContinueWith(t => ui.Post(x => { looking = false; if (t.Result != null) { waiting = t.Result; waitingFrom = DateTime.Now; Tell(waiting); } }, null));
         }
         void Tell(Alert a)
         {

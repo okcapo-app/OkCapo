@@ -21,7 +21,7 @@ namespace OkCapoApp
         public Finding Go(string link, string text) { Link = link; LinkText = text; return this; }
     }
     public class Check { public string Id, Area, Title; public Func<Pc, IEnumerable<Finding>> Run; }
-    public class PlanItem { public string Title, Why, Check; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; public Action Act; public Game Game;
+    public class PlanItem { public string Title, Why, Check, Key; public bool Checked, Done; public Mod Mod; public CleanTarget Clean; public Action Act; public Game Game;
         // Quello che OkCapo puo fare da sola dopo il controllo: solo cose con la spunta e che si possono annullare. I file cancellati non tornano, quindi si chiedono sempre.
         public bool Alone() { return Checked && !Done && Act == null && Clean == null; }
     }
@@ -118,8 +118,8 @@ namespace OkCapoApp
             }
             try
             {
-                foreach (var s in r.Pc.Startup.Where(s => s.Starts && s.Locked == null && (s.Missing || s.Advice != null) && s.Hive == "HKCU"))
-                    l.Add(new PlanItem { Title = s.AsMod().Title, Why = s.Missing ? "Il programma non c'è più: è rimasto solo l'avanzo." : s.Advice, Check = null, Mod = s.AsMod(), Checked = wants.Contains("avvio") });
+                foreach (var s in r.Pc.Startup.Where(s => s.Starts && s.Locked == null && !s.Guarded && (s.Missing || s.Advice != null) && (s.Hive == "HKCU" || Pilot.On && !r.Pc.Managed)))
+                    l.Add(new PlanItem { Title = s.AsMod().Title, Why = s.Missing ? "Il programma non c'è più: è rimasto solo l'avanzo." : s.Advice, Check = null, Mod = s.AsMod(), Checked = (wants.Contains("avvio") || Pilot.On) && !Fewer.Leave(s) && !(Pilot.On && s.Half) }); // con FiveM Steam e Discord restano: alcuni server li vogliono
             }
             catch (Exception) { }
             try
@@ -130,7 +130,7 @@ namespace OkCapoApp
             catch (Exception) { }
             // I giochi: quello che si puo preparare senza decidere al posto della persona. Mai con i giochi Riot, e la grafica resta una scelta sua.
             bool calm = r.Pc.Laptop || wants.Contains("silenzio"); var played = Game.Recent().Where(g => !g.IsRiot).Take(5).ToList();
-            try { string wish = Store.Pref("livello|fivem", ""); if (!Tune.Levels.Contains(wish)) wish = "fps"; /* se la persona ha scelto un altro livello, vale il suo */ foreach (var f in GameFile.For("fivem").Where(f => f.Writes)) { var m = f.At(wish).AsMod(); if (m != null && !m.IsOn() && l.All(x => x.Mod == null || x.Mod.Id != m.Id)) l.Add(new PlanItem { Title = m.Title, Why = m.Info + (FiveM.IsRunning ? " Prima chiudi FiveM." : ""), Mod = m, Checked = !FiveM.IsRunning }); } } catch (Exception) { }
+            if (!Pilot.On) try { string wish = Store.Pref("livello|fivem", ""); /* con "Pensa a tutto tu" la grafica la segue Pilot.Games */ if (!Tune.Levels.Contains(wish)) wish = "fps"; /* se la persona ha scelto un altro livello, vale il suo */ foreach (var f in GameFile.For("fivem").Where(f => f.Writes)) { var m = f.At(wish).AsMod(); if (m != null && !m.IsOn() && l.All(x => x.Mod == null || x.Mod.Id != m.Id)) l.Add(new PlanItem { Title = m.Title, Why = m.Info + (FiveM.IsRunning ? " Prima chiudi FiveM." : ""), Mod = m, Checked = !FiveM.IsRunning }); } } catch (Exception) { }
             try { Drs.Together(() => { foreach (var g in played) try { var m = Drs.For(g); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = !calm || Drs.Sheds(m) }); } catch (Exception) { } return 0; }); } catch (Exception) { }
             if (Force.Two) foreach (var g in played) try { var m = Force.Strong(g.Id, g.Title); if (m != null && !m.IsOn()) l.Add(new PlanItem { Title = m.Title, Why = m.Info, Mod = m, Checked = true }); } catch (Exception) { }
             if (!Permit.On && Profile.Gamer) l.Add(new PlanItem { Title = "Misura ogni partita da sola", Why = "Ti dice gli FPS veri e cosa li frena, senza chiedere conferma ogni volta. Dà al tuo utente un permesso di Windows: vale anche per gli altri programmi che apri tu. Si toglie quando vuoi da Mentre giochi.", Act = () => { Permit.Give(); Store.SetPref("misura-fps", "si"); }, Checked = false });

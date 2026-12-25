@@ -1,5 +1,17 @@
 # Novità di OkCapo
 
+## 5.2
+
+Un sì solo, e a tutto il resto ci pensa OkCapo.
+
+- **Pensa a tutto tu.** Dici sì una volta e OkCapo controlla il PC, sistema quello che si può annullare, prepara il PC quando apri un gioco e misura le partite. Prima di chiedertelo ti dice cosa farà. Si spegne in Impostazioni.
+- **Al primo avvio una domanda sola.** Prima erano tre domande, tre spunte e una lista da confermare. Chi preferisce scegliere preme "Scelgo io" e trova tutto come prima.
+- **Ricontrolla ogni settimana.** Quando nessuno usa il PC OkCapo rifà il controllo e sistema da sola. Ti avvisa solo se ha fatto qualcosa, se serve un tuo sì o se c'è un problema.
+- **Una conferma di Windows, non due.** Le modifiche che valgono per tutto il PC e il permesso di misurare le partite passano insieme. Se nella settimana ne arrivano altre, le trovi pronte con un pulsante.
+- **La grafica la imposta lei.** Scegli una volta tra più FPS, equilibrata, più bella o lascia la mia. OkCapo la mette in FiveM e Minecraft, a gioco chiuso, una volta per gioco. Vale anche per quelli che installi dopo. La risoluzione non la tocca.
+- **Se togli una modifica, resta tolta.** OkCapo non rimette quello che hai cambiato tu. Rimette solo quello che è sparito dopo un driver nuovo o una versione grande di Windows. In Cronologia vedi cosa ha fatto da sola e lo annulli.
+- **Cosa non fa mai da sola.** Non cancella file, non toglie giochi e non tocca FiveM aperto, antitrucchi e antivirus.
+
 ## 5.1
 
 Ti dice da dove cominciare, trova la grafica giusta per FiveM e si accorge se un driver nuovo ti ha tolto FPS.

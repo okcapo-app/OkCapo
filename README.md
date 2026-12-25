@@ -17,7 +17,7 @@
 ## Cosa fa
 
 - **Controlla:** più di sessanta controlli su componenti, Windows, salute, rete, giochi, mouse, tastiera e schermi. Mentre controlla guarda e basta, non cambia niente.
-- **Migliora:** propone le modifiche che servono a quel PC e spiega ognuna in parole semplici. Decidi tu quali fare. Se glielo permetti, dalle volte dopo le fa da sola appena finisce il controllo: si spegne in Impostazioni.
+- **Migliora:** propone le modifiche che servono a quel PC e spiega ognuna in parole semplici. Se scegli "Pensa a tutto tu" le fa da sola, e ricontrolla ogni settimana quando nessuno usa il PC. Altrimenti decidi tu quali fare. Si cambia in Impostazioni.
 - **Torna indietro:** prima di cambiare un'impostazione scrive com'era. Dalla pagina Cronologia si rimette tutto a posto, una voce alla volta o insieme.
 - **Aiuta quando giochi:** mette in silenzio i programmi in sottofondo e, se vuoi, chiude quelli che scegli tu. Quando esci li rimette normali.
 - **Prepara la scheda video:** se vuoi, imposta il driver NVIDIA per un gioco solo e, sui PC con due schede, fa usare quella potente. Si annulla.
@@ -38,7 +38,7 @@
 
 ## Cosa cambia nel PC
 
-La prima volta ogni modifica parte solo dopo la tua conferma. Se nella lista lasci la spunta su "D'ora in poi fallo da solo", dopo i controlli successivi OkCapo fa da sola quelle che ti proporrebbe già scelte. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs), quelle del piano energetico in [`src/Brakes.cs`](src/Brakes.cs). La risoluzione dello schermo e dei giochi non viene mai cambiata.
+All'inizio OkCapo ti chiede se deve pensare a tutto lei, e prima ti dice cosa farà. Se dici di sì fa da sola solo quello che si può annullare: non cancella file, non toglie giochi e non rimette una modifica che hai tolto. Se scegli tu, la prima volta ogni modifica parte solo dopo la tua conferma. Se nella lista lasci la spunta su "D'ora in poi fallo da solo", dopo i controlli successivi OkCapo fa da sola quelle che ti proporrebbe già scelte. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs). Le voci della scheda video sono in [`src/Driver.cs`](src/Driver.cs) e [`src/Force.cs`](src/Force.cs), quelle del piano energetico in [`src/Brakes.cs`](src/Brakes.cs). La risoluzione dello schermo e dei giochi non viene mai cambiata.
 
 ## Come si installa e come si toglie
 
