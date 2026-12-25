@@ -1,0 +1,32 @@
+# Costruisce OkCapo dal codice di questo repository, prova i controlli su dati finti e conserva lo zip.
+name: Costruisci
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  costruisci:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Versione per le prove
+        shell: powershell
+        run: .\build.ps1 -Prova
+      - name: Prova le modifiche su un registro finto
+        shell: powershell
+        run: |
+          $env:OKCAPO_REGISTRO = 'finto'; $env:OKCAPO_DATI = Join-Path $env:RUNNER_TEMP 'dati'; $null = New-Item -ItemType Directory -Force $env:OKCAPO_DATI
+          $f = Join-Path $env:RUNNER_TEMP 'modifiche.txt'; $p = Start-Process .\prova\OkCapoProva.exe -ArgumentList '--prova-modifiche', $f -Wait -PassThru
+          if (Test-Path $f) { Get-Content $f -Encoding UTF8 }; exit $p.ExitCode
+      - name: Versione da distribuire
+        shell: powershell
+        run: .\build.ps1; .\pacchetto.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OkCapo
+          path: per-gli-amici/OkCapo.zip
+          if-no-files-found: error

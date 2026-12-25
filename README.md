@@ -1,0 +1,81 @@
+# OkCapo
+
+**Controlla il tuo PC, ti dice come sta e lo migliora, un passo alla volta.** Gratis, per Windows 10 e 11, in italiano.
+
+*[English summary below](#english-summary).*
+
+![La pagina principale di OkCapo, con dati di esempio](immagini/pagina-principale.png)
+
+## Cosa fa
+
+- **Controlla:** una cinquantina di controlli su componenti, Windows, salute, rete e giochi. Mentre controlla guarda e basta, non cambia niente.
+- **Migliora:** propone le modifiche che servono a quel PC e spiega ognuna in parole semplici. Decidi tu quali fare.
+- **Torna indietro:** prima di cambiare un'impostazione scrive com'era. Dalla pagina Cronologia si rimette tutto a posto, una voce alla volta o insieme.
+- **Aiuta quando giochi:** mette in silenzio i programmi in sottofondo e, se vuoi, chiude quelli che scegli tu. Quando esci li rimette normali.
+- **Guarda le impostazioni dei giochi:** le legge e dice cosa cambiare e perché. Cambia i file solo di FiveM e Minecraft, se premi tu il pulsante, e si annulla.
+- **Misura:** conta gli FPS veri, dice cosa frena il gioco e trova gli scatti. Il ritardo dei comandi è una stima, e lo dice.
+- **Pulisce:** cancella solo file che i programmi rifanno da soli. Questi non tornano, e l'app lo dice prima.
+- **Prova la rete:** dice se il problema è il PC, il Wi-Fi o la linea. Non chiede mai la password del router.
+
+## Cosa non fa
+
+- Non spegne antivirus, firewall, aggiornamenti o altre protezioni, e non consiglia di farlo.
+- Non "pulisce il registro", non "libera la RAM" e non promette miracoli. Se il PC è già a posto, lo dice.
+- Non installa altri programmi, non mostra pubblicità e non si aggiorna da solo.
+- Non entra nei giochi e non tocca antitrucchi, antivirus e i servizi di Windows che i server di gioco possono controllare.
+- Non cerca punti deboli da sfruttare. Sulla sicurezza legge solo lo stato che Windows stesso dichiara, per esempio se l'antivirus è acceso.
+
+## Cosa cambia nel PC
+
+Ogni modifica parte solo dopo la tua conferma. Quelle che valgono per tutto il PC passano anche dalla conferma di Windows. L'elenco completo, con i valori esatti, è in [`src/Catalog.cs`](src/Catalog.cs).
+
+## Come si installa e come si toglie
+
+Si apre `OkCapo.exe`. Alla terza domanda c'è una spunta, già messa, "Accendi OkCapo col PC": se la lasci, OkCapo si copia in una cartella fissa, si mette nel menu Start e sul desktop e si accende col PC, con una piccola icona vicino all'orologio e senza finestre. Se la togli non installa niente. Si cambia quando vuoi da Impostazioni.
+
+Per toglierlo: Impostazioni di OkCapo, poi "Disinstalla", oppure App installate di Windows. Se non l'hai installato basta cancellare la cartella. Prima, se vuoi, annulla le modifiche dalla Cronologia.
+
+## Privacy
+
+OkCapo di suo non manda niente. C'è solo un conteggio anonimo, spento finché non metti tu la spunta. Tutto è spiegato in [PRIVACY.md](PRIVACY.md).
+
+## Code signing policy
+
+**Stato: le versioni pubblicate non sono ancora firmate.** Il progetto chiede la firma gratuita per i progetti aperti offerta da SignPath.io, con certificato di SignPath Foundation. Questa pagina verrà aggiornata se la richiesta viene accettata.
+
+- Ogni versione da firmare viene costruita da GitHub Actions partendo da questo codice, mai da un PC privato.
+- Autore, revisore e responsabile delle firme: chi possiede questo repository.
+- Ogni firma viene approvata a mano.
+- Privacy: [PRIVACY.md](PRIVACY.md).
+
+## Costruirlo da soli
+
+Serve solo Windows: usa il compilatore già presente nel sistema e non scarica niente.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+powershell -ExecutionPolicy Bypass -File pacchetto.ps1
+```
+
+Il programma finisce in `pronto`, lo zip in `per-gli-amici`. Con `build.ps1 -Prova` si costruisce la versione per le prove, che lavora su dati finti.
+
+## Licenza
+
+[GPL 3.0](LICENSE). I caratteri Barlow e IBM Plex Mono hanno la loro licenza, SIL Open Font License, in [`src/caratteri`](src/caratteri).
+
+---
+
+## English summary
+
+OkCapo is a free, open source PC check-up tool for Windows 10 and 11, with an Italian interface.
+
+- Runs about 50 read-only checks on hardware, Windows, health, network and games.
+- Suggests a small set of settings changes, explains each one and applies only what the user confirms. Previous values are saved first, and every settings change can be undone from the History page. Deleted cache files cannot be restored, and the app says so.
+- While you play, it quiets background programs and restores them afterwards. It reads game settings and explains what to change; it only writes the files of FiveM and Minecraft, on request, and that can be undone. It never enters game processes and never touches anti-cheats.
+- Starts with Windows (tray icon only) unless the user clears the box shown during setup.
+- Never disables antivirus, firewall, updates or other protections. Bundles no other software, shows no ads and does not update itself.
+- Reads only the security status that Windows itself reports (for example, whether the antivirus is on). It does not scan for or exploit vulnerabilities.
+- Uninstall from the app's Settings page or from Windows "Installed apps".
+- Sends nothing by default. An anonymous usage count is opt-in: see [PRIVACY.md](PRIVACY.md).
+
+**Code signing policy:** releases are **not signed yet**. The project is applying for free code signing provided by SignPath.io, certificate by SignPath Foundation. Releases to be signed are built by GitHub Actions from this repository. Author, reviewer and approver: the repository owner. Privacy policy: [PRIVACY.md](PRIVACY.md).

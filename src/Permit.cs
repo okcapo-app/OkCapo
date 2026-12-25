@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace OkCapoApp
+{
+    // La misura senza conferma. Windows la lascia fare solo a un amministratore: qui, una volta sola e con il suo si, si da a questa persona
+    // un permesso stretto: aprire la misura di OkCapo e accendere tre tipi di eventi, quelli delle immagini. Niente altro, e si toglie del tutto.
+    public static class Permit
+    {
+        const uint Own = 0x4A1, One = 0x80; // provati il 25/12/2026: con meno di cosi Windows rifiuta
+        static readonly Guid[] Graphics = { FrameTrace.Dxgi, FrameTrace.D3d9, FrameTrace.Kernel };
+        const string Key = @"SYSTEM\CurrentControlSet\Control\WMI\Security";
+        [DllImport("advapi32.dll")] static extern int EventAccessControl(ref Guid g, uint op, byte[] sid, uint rights, [MarshalAs(UnmanagedType.U1)] bool allow);
+        [DllImport("advapi32.dll")] static extern int EventAccessQuery(ref Guid g, byte[] buffer, ref uint size);
+        [DllImport("advapi32.dll")] static extern int EventAccessRemove(ref Guid g);
+
+        public static bool On { get { return Store.Pref("misura-libera", "") == "si"; } }
+        // Funziona davvero? 0 = si, altrimenti il codice di Windows.
+        public static int Test() { try { using (new FrameTrace()) return 0; } catch (Win32Exception e) { return e.NativeErrorCode; } }
+        public static void Give()
+        {
+            Change("misura dai " + Me()); int e = Test(); if (e == 0) { Store.SetPref("misura-libera", "si"); Store.Log("Acceso: misura senza conferma"); return; }
+            Change("misura togli"); throw new Friendly("Su questo PC non funziona (codice " + e + "). Ho rimesso tutto com'era: la misura chiede la conferma come prima.");
+        }
+        public static void Take() { Change("misura togli"); Store.SetPref("misura-libera", null); Store.Log("Spento: misura senza conferma"); }
+        static string Me() { using (var i = WindowsIdentity.GetCurrent()) return i.User.Value; }
+        static void Change(string args)
+        {
+#if PROVA
+            throw new Friendly("Prova: qui non si cambiano i permessi.");
+#else
+            Elevated.Run(args);
+#endif
+        }
+
+        // ---- la parte da amministratore ----
+        static bool Ruled(Guid g) { using (var b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) using (var k = b.OpenSubKey(Key)) return k != null && k.GetValue(g.ToString()) != null; }
+        static List<string> Rules(Guid g)
+        {
+            uint n = 0; EventAccessQuery(ref g, null, ref n); if (n == 0) return new List<string>(); var b = new byte[n]; int e = EventAccessQuery(ref g, b, ref n); if (e != 0) throw new Win32Exception(e);
+            var d = new RawSecurityDescriptor(b, 0).DiscretionaryAcl; return d == null ? new List<string>() : d.Cast<GenericAce>().Select(x => { var c = x as CommonAce; return c == null ? "?" + x.AceType : c.AceQualifier + "|" + (uint)c.AccessMask + "|" + c.SecurityIdentifier.Value; }).ToList();
+        }
+        internal static bool Person(string sid) { return sid != null && Regex.IsMatch(sid, @"^S-1-(5-21|12-1)(-\d{1,10}){4}$"); } // solo persone: mai Everyone, gruppi o servizi
+        // Le regole di prima piu, al massimo, i nostri permessi: se c'e altro l'ha messo qualcun altro e non si tocca.
+        internal static bool OnlyOurs(List<string> rules, List<string> normal, uint rights) { return normal.All(rules.Contains) && rules.All(r => { if (normal.Contains(r)) return true; var p = r.Split('|'); return p.Length == 3 && p[0] == "AccessAllowed" && p[1] == rights.ToString() && Person(p[2]); }); }
+        public static int Admin(string what, string who)
+        {
+            bool give = what == "dai"; if (!give && what != "togli" || give && !Person(who)) return 87; var normal = Rules(Guid.NewGuid()); if (normal.Count == 0) return 13;
+            var all = new[] { FrameTrace.Session }.Concat(Graphics).ToList(); var had = all.Where(Ruled).ToList(); foreach (var g in had) if (!OnlyOurs(Rules(g), normal, g == FrameTrace.Session ? Own : One)) return 3;
+            if (!give) return had.Select(g => { var x = g; return EventAccessRemove(ref x); }).DefaultIfEmpty(0).Max();
+            var id = new SecurityIdentifier(who); var sid = new byte[id.BinaryLength]; id.GetBinaryForm(sid, 0); var added = new List<Guid>(); int bad = 0;
+            foreach (var g in all)
+            {
+                uint r = g == FrameTrace.Session ? Own : One; string mine = "AccessAllowed|" + r + "|" + who; if (Rules(g).Contains(mine)) continue; var x = g; if (!had.Contains(g)) added.Add(g);
+                bad = EventAccessControl(ref x, 2, sid, r, true); if (bad == 0) { var now = Rules(g); if (!now.Contains(mine) || !normal.All(now.Contains)) bad = 13; } if (bad != 0) break;
+            }
+            if (bad != 0) foreach (var g in added) { var x = g; EventAccessRemove(ref x); } return bad;
+        }
+    }
+
+    // Una partita misurata: la stessa strada per la finestra e per il guardiano.
+    public class Session : IDisposable
+    {
+        readonly FpsMeter meter; readonly Witness eye; readonly Brake brake = new Brake(); readonly Game game; volatile ICollection<int> pids;
+        public static bool Wanted(Game g) { return g != null && g.Source != "Riot" && Permit.On && Store.Pref("misura-fps", "") == "si"; }
+        Session(Game g, ICollection<int> p) { game = g; pids = p; meter = new FpsMeter { Quiet = true, Only = x => pids.Contains(x) && Hush.Front() == x }; eye = new Witness { Game = () => pids }; }
+        // Solo se si puo senza chiedere niente: il guardiano non fa mai comparire conferme.
+        public static Session Begin(Game g, ICollection<int> p)
+        {
+            if (!Wanted(g)) return null; var s = new Session(g, p); try { s.meter.Start(); s.eye.Start(); return s; } catch (Exception e) { Store.Log("Guardiano, misura non partita: " + e.Message); s.Dispose(); return null; }
+        }
+        public void Look(ICollection<int> p) { if (p.Count > 0) pids = p; if (pids.Contains(Hush.Front())) brake.Look(); }
+        public string End() { try { var r = Keep(meter, brake, eye, game, true); if (r == null) return null; var j = StutterReport.Load(game.Id); return r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori. " + (j == null ? "" : j.Title + "."); } finally { Dispose(); } }
+        public void Dispose() { eye.Dispose(); meter.Dispose(); }
+        // Prima la partita corta spariva in silenzio: adesso resta scritto quando, e la pagina Gioca lo dice.
+        static void Short(Game g, double seconds) { Store.Log("Partita troppo corta per la misura: " + g.Title + ", " + seconds.ToString("0") + " secondi buoni su 60"); Store.SetPref("corta|" + g.Id, DateTime.Now.ToString("yyyyMMddHHmm", System.Globalization.CultureInfo.InvariantCulture)); }
+        public static bool WasShort(string id) { return Store.Pref("corta|" + id, "").Length > 0; }
+        // Tira le somme e le salva. null = partita troppo corta.
+        public static FpsResult Keep(FpsMeter m, Brake b, Witness eye, Game g, bool boost)
+        {
+            var r = m.Result(null, 20); if (r == null || r.Seconds < 60) { Short(g, r == null ? 0 : r.Seconds); return null; } Store.SetPref("corta|" + g.Id, null); int[] hz; try { hz = Displays.All().Select(s => s.Hz).ToArray(); } catch (Friendly) { hz = new int[0]; }
+            r.Game = g.Id; r.Boost = boost; r.Card = b.Card; r.State = Brake.Judge(r.Card, r.Average, hz); r.Trouble = b.Trouble; if (r.Trouble.Length == 0 && eye != null) r.Trouble = eye.Trouble; Matches.Add(r); var path = m.Path(20); if (path != null) path.Save(g.Id); else Trail.Forget(g.Id);
+            if (eye != null) { DateTime first; var big = m.Pauses(out first); StutterReport.From(big, first, r.Seconds, 1000 / r.Average, eye.Judge).Save(g.Id); }
+            Store.Log("Partita misurata: " + g.Title + ", " + r.Average.ToString("0") + " FPS di media, " + r.Low.ToString("0") + " nei momenti peggiori"); return r;
+        }
+    }
+}

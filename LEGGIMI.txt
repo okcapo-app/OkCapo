@@ -1,0 +1,98 @@
+OKCAPO
+Controlla il tuo PC, ti dice come sta e lo migliora. È gratis, fatto per gli amici.
+
+
+PRIMA DI APRIRLO
+Chiama chi te l'ha mandato e chiedi: "Me l'hai mandato tu? Che versione è, e quanti byte?"
+Deve dirti la versione e la dimensione scritte in fondo a questo foglio.
+Se il PC non è tuo, chiedi prima al proprietario.
+
+
+COME SI APRE
+1. Fai clic destro sul file zip e scegli "Estrai tutto". Usa una cartella nuova e vuota.
+2. Apri OkCapo.exe con un doppio clic normale.
+3. Windows può mostrare un avviso blu, perché l'app non ha una firma a pagamento.
+   È normale per i programmi fatti da una persona sola. Se la chiamata ha confermato tutto,
+   premi "Ulteriori informazioni" e poi "Esegui comunque".
+   Se invece l'avviso dice che non riesce a raggiungere SmartScreen, collegati a internet e riprova.
+4. Può comparire anche "Analisi di sicurezza richiesta": è l'antivirus di Windows che controlla un
+   programma che non ha mai visto. Lascialo finire, ci mette pochi secondi.
+
+
+QUANDO NON SI DEVE APRIRE
+- Se l'antivirus dice che è un virus: non aprirlo, cancellalo e avvisa chi te l'ha mandato.
+- Se Windows lo blocca del tutto (Controllo intelligente delle app, modalità S, o solo app
+  dello Store): il tuo PC è impostato per non accettare programmi così. Lascialo com'è:
+  quella protezione vale più di OkCapo.
+Non spegnere mai antivirus, firewall o altre protezioni per aprire OkCapo. Non serve.
+
+
+COSA FA
+- Si accende col PC, senza aprire finestre: resta una piccola icona vicino all'orologio. Con un doppio
+  clic si apre. Se non la vuoi, togli la spunta all'inizio o spegnila in Impostazioni.
+- Fa una cinquantina di controlli in pochi secondi. Mentre controlla non cambia niente.
+- Ti fa vedere una lista di cose da sistemare. Decidi tu quali.
+- Ogni impostazione che cambia si può rimettere com'era, dalla pagina Cronologia.
+  I file inutili che cancelli, invece, non tornano.
+- Se una modifica vale per tutto il PC, Windows ti chiede conferma.
+
+
+NEI GIOCHI
+- Nella pagina Gioca scegli il gioco e premi "Gioca": OkCapo mette in silenzio i programmi in sottofondo,
+  lo avvia, e quando esci rimette tutto com'era. Se ne accorge anche se il gioco lo apri tu: si spegne
+  con "Parti da solo", nella pagina "Mentre giochi".
+- "Impostazioni del gioco" legge come è impostato il gioco e ti dice cosa cambiare e perché. Per FiveM e
+  Minecraft scegli tu tra più FPS, equilibrato e più bello: cambia tutto con un pulsante e si annulla.
+  Gli altri giochi li legge soltanto, e le voci le cambi tu dal loro menu.
+- "Input lag" fa una stima del ritardo dei comandi con i numeri del tuo PC, prova il mouse in cinque
+  secondi e ti dice cosa lo abbassa. È una stima: per misurarlo davvero serve uno strumento apposta.
+- "Mentre giochi" ti dice quali programmi aprono più processi e quali puoi far chiudere. Se vuoi li chiude
+  anche quando il gioco lo apri tu, e li riapre alla fine: di base è spento. Chi sta suonando o è in
+  chiamata, i negozi di giochi e gli altri giochi aperti restano aperti.
+- "Misura gli FPS" conta gli FPS veri e ti dice cosa frena: scheda video, processore, memoria o calore.
+  Alla fine vedi la partita minuto per minuto. Windows ti chiede una conferma. Con i giochi Riot
+  (Valorant, LoL) non misura.
+- "Misura ogni partita da sola": Windows chiede la conferma una volta sola, poi mai più. Dà un permesso
+  stretto, solo per vedere quale programma disegna immagini e quando. Se lo spegni, si toglie del tutto.
+- Trova gli scatti: ti dice quando il gioco si è fermato e quale programma lavorava in quel momento.
+  Se non c'entra nessuno te lo dice: di solito sono il gioco o il server.
+- Mentre giochi puoi chiudere la finestra: OkCapo resta accesa vicino all'orologio, e alla fine ti dice
+  com'è andata.
+- Non entra nei giochi e non cambia i loro file. Solo in Minecraft e FiveM può cambiare la grafica,
+  se premi tu il pulsante, e si annulla.
+- FiveM: OkCapo non ferma, non chiude e non rallenta mai FiveM, gli antitrucchi e i servizi di Windows
+  che i server possono controllare. Nella pagina Gioca vedi se sono accesi.
+  Non fare pulizie poco prima di un controllo dello staff: può sembrare che nascondi qualcosa.
+- Le immagini dei giochi sono quelle che hai già sul tuo PC: dentro OkCapo non ce n'è nessuna.
+- Quanto si guadagna dipende dal PC: tanto se qualcosa lo frenava, quasi niente se era già a posto.
+
+
+SE HAI GIÀ UNA VERSIONE VECCHIA
+Chiudi OkCapo, apri quello nuovo e vai in Impostazioni: trovi il pulsante "Aggiorna".
+Profilo e modifiche restano.
+
+
+COSA NON FA
+- Non manda i tuoi dati a nessuno. Quando crei il profilo trovi una spunta, "Conta anche me": se la metti
+  manda solo un numero a caso, la versione, se hai un profilo, i giorni e i minuti d'uso. Mai nickname,
+  password o dati del PC. Se la lasci vuota funziona tutto lo stesso, e puoi cambiare idea nelle
+  Impostazioni: quello che era stato mandato viene cancellato.
+- La prova della rete parte solo se la premi tu.
+- Non spegne protezioni, non cancella foto o documenti, non chiede password di altri siti.
+- Non promette miracoli: se un PC è già a posto, te lo dice.
+
+
+COME SI TOGLIE
+Se l'hai installato: Impostazioni di OkCapo, poi "Disinstalla". Oppure da App installate di Windows.
+Se non l'hai installato: metti la cartella nel Cestino.
+Prima, se vuoi, annulla le modifiche dalla Cronologia.
+
+
+COLORE
+Parte in nero. Nelle Impostazioni puoi scegliere blu notte, verde, grafite o prugna: cambia subito.
+Le scritte usano i caratteri Barlow e IBM Plex Mono: la loro licenza è nel file CARATTERI-LICENZA.txt.
+
+
+VERSIONE: %VERSIONE%   DATA: %DATA%
+DIMENSIONE DI OkCapo.exe: %BYTE% byte
+Solo per chi sa come si usa, impronta SHA-256: %IMPRONTA%
